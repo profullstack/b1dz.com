@@ -291,7 +291,7 @@ importers:
         version: 0.5.1
       '@profullstack/footer':
         specifier: latest
-        version: 0.7.1(react@19.3.1)
+        version: 0.7.2(react@19.3.1)
       '@profullstack/form-guard':
         specifier: ^0.2.2
         version: 0.2.2
@@ -314,8 +314,8 @@ importers:
         specifier: ^0.5.0
         version: 0.5.0(@supabase/ssr@0.12.7(@supabase/supabase-js@2.119.2))(next@16.4.6(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@profullstack/x402-gateway':
-        specifier: ^0.18.2
-        version: 0.18.2
+        specifier: ^0.20.0
+        version: 0.20.0
       '@simplewebauthn/browser':
         specifier: ^13
         version: 13.3.0
@@ -1747,8 +1747,8 @@ packages:
   '@profullstack/emailer@1.0.3':
     resolution: {integrity: sha512-VyAtCcfnSI6LOwJvWogCr3ZNmEsaZw+iuWrqnosLsdcKsbRyCrCmXigMNZJZEjlgYlR+lK//PwNPG+xtCFvWAw==}
 
-  '@profullstack/footer@0.7.1':
-    resolution: {integrity: sha512-UJLeKPdCyHjaAavUpvBkMLhHBR3839NVOy/jCFSUrmPn4/ilNakhMZcJEm2J+Xrr1hchDZrrkjICwP8SQe5iWg==}
+  '@profullstack/footer@0.7.2':
+    resolution: {integrity: sha512-2Va4LEsVM7PJEGkiNaSn//Zbp3u/EP1jhJff0Q8WfhKZJieUxqXPZZGv0R3qQjy4qiFMNYQATuNXM4ZXNXsVpA==}
     engines: {node: '>=18'}
     hasBin: true
     peerDependencies:
@@ -1848,8 +1848,8 @@ packages:
     engines: {node: '>=20.19'}
     hasBin: true
 
-  '@profullstack/x402-gateway@0.18.2':
-    resolution: {integrity: sha512-PM0S2ADXPKPvPLLlWVbEqMq+EhKxiNxg1wp0jeGf9S5tz2ZGaNIFqun69cO5lJGZgfh03ST4UkJZGr8CmvCWyg==}
+  '@profullstack/x402-gateway@0.20.0':
+    resolution: {integrity: sha512-gdOAsrxwBw4REZJHSpFR8HnC5lmuqQJGDPV8SAqZX6CQTi4HY7ztwysGcd9dp70EDYugYcHERC5hIrFtAFi1dA==}
     engines: {node: '>=20.11'}
 
   '@puppeteer/browsers@3.3.0':
@@ -4827,7 +4827,7 @@ snapshots:
 
   '@profullstack/emailer@1.0.3': {}
 
-  '@profullstack/footer@0.7.1(react@19.3.1)':
+  '@profullstack/footer@0.7.2(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
 
@@ -4881,7 +4881,7 @@ snapshots:
       '@noble/curves': 2.4.0
       '@noble/hashes': 2.4.0
 
-  '@profullstack/x402-gateway@0.18.2':
+  '@profullstack/x402-gateway@0.20.0':
     dependencies:
       '@profullstack/keys': 0.1.0
 
