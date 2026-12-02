@@ -8,6 +8,7 @@ import { askAnalystFor, runCardFor, type Outcome } from '@/lib/research-billing'
 import { monetizationConfig } from '@/lib/monetization';
 import { changeWatchlist, readWatchlist } from '@/lib/terminal-api';
 import { cancelAgentStockOrder, getAgentBrokerAccount, placeAgentStockOrder, type AgentEquityResult } from '@/lib/agent-equity';
+import { alertsView, loadAgentQueue, loadAlerts, loadLiveStrategies, loadSources, pnlSummary, recentTrades, venueBalances, workerStatus } from '@/lib/agent-overlord';
 
 export const dynamic = 'force-dynamic';
 
@@ -204,6 +205,58 @@ const TOOLS = [
     },
     annotations: { title: 'Cancel a stock order', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
   },
+  {
+    name: 'pnl_summary',
+    title: 'Earnings and losses',
+    description:
+      'Profit and loss of the account\'s crypto engine: realized (closed trades, after fees) for today, 7 days, 30 days and all time with wins/losses, unrealized P&L of open positions, the engine\'s own day figure and loss-limit flag, and a daily series for a chart. tzOffsetMinutes (as JavaScript Date#getTimezoneOffset) sets where "today" starts; default UTC.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tzOffsetMinutes: { type: 'number', description: 'Minutes behind UTC, e.g. 480 for PST. Default 0' },
+        days: { type: 'number', description: 'Days in the daily series, 1-365. Default 30' },
+      },
+      additionalProperties: false,
+    },
+    annotations: { title: 'Earnings and losses', ...READ },
+  },
+  {
+    name: 'trading_status',
+    title: 'Trading workers',
+    description:
+      'Each trading worker (crypto trader, arbitrage, DCA, stocks, pump.fun, arb pipeline) with its state: running, locked, error, disabled, idle, stale or off, last tick and version; whether trading is locked (after every deploy, until the user clicks "Unlock trading" at b1dz.com/settings), per-exchange readiness and blocks, and the user\'s own strategies switched on to run live. Read-only: this cannot unlock, start or stop anything.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { title: 'Trading workers', ...READ },
+  },
+  {
+    name: 'venue_balances',
+    title: 'Balances per venue',
+    description: 'Balances on each linked exchange (Kraken, Binance.US, Coinbase, Gemini) and DEX wallet, valued in USD at the latest prices the daemon has, with each venue\'s last error (e.g. an invalid API key).',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { title: 'Balances per venue', ...READ },
+  },
+  {
+    name: 'recent_trades',
+    title: 'Recent trades',
+    description: 'The newest closed crypto trades (entry, exit, net P&L, fee), recent stock orders from the equities worker, and agent buys still queued for the engine.',
+    inputSchema: {
+      type: 'object',
+      properties: { limit: { type: 'number', description: '1-200, default 25' } },
+      additionalProperties: false,
+    },
+    annotations: { title: 'Recent trades', ...READ },
+  },
+  {
+    name: 'recent_alerts',
+    title: 'Recent alerts',
+    description: 'The newest alerts the trading daemon raised for this account (level good, warn, bad or info) and the crypto engine\'s recent activity log.',
+    inputSchema: {
+      type: 'object',
+      properties: { limit: { type: 'number', description: '1-100, default 20' } },
+      additionalProperties: false,
+    },
+    annotations: { title: 'Recent alerts', ...READ },
+  },
 ] as const;
 
 function rpcResult(id: unknown, result: unknown) {
@@ -299,6 +352,27 @@ async function runTool(agent: AuthedAgent, name: string, args: Record<string, un
       return readWatchlist(agent.admin, agent.userId);
     case 'watchlist_edit':
       return changeWatchlist(agent.admin, agent.userId, args.add, args.remove);
+    case 'pnl_summary': {
+      const sources = await loadSources(agent);
+      return pnlSummary(sources['crypto-trade']?.payload ?? null, Date.now(), Number(args.tzOffsetMinutes) || 0, Number(args.days) || 30);
+    }
+    case 'trading_status': {
+      const [sources, strategies] = await Promise.all([loadSources(agent), loadLiveStrategies(agent)]);
+      return { ...workerStatus(sources, Date.now()), liveStrategies: strategies };
+    }
+    case 'venue_balances': {
+      const sources = await loadSources(agent);
+      return venueBalances(sources['crypto-arb']?.payload ?? null, sources['crypto-trade']?.payload ?? null, Date.now());
+    }
+    case 'recent_trades': {
+      const [sources, queue] = await Promise.all([loadSources(agent), loadAgentQueue(agent)]);
+      return recentTrades(sources, queue, Number(args.limit) || 25);
+    }
+    case 'recent_alerts': {
+      const limit = Number(args.limit) || 20;
+      const [sources, rows] = await Promise.all([loadSources(agent), loadAlerts(agent, limit)]);
+      return alertsView(rows, sources['crypto-trade']?.payload ?? null, limit);
+    }
     default:
       throw new Error(`unknown tool: ${name}`);
   }
@@ -318,9 +392,9 @@ export async function POST(req: NextRequest) {
     return rpcResult(msg.id, {
       protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'b1dz-agent', title: 'b1dz', version: '1.4.0' },
+      serverInfo: { name: 'b1dz-agent', title: 'b1dz', version: '1.5.0' },
       instructions:
-        'b1dz crypto trading and market research for agents. get_budget, get_portfolio and get_quote are read-only. place_order queues a crypto BUY, hard-capped by this connection\'s budget; it fails when the connection has no trading budget. Research (read-only, public sources): research_catalog lists the cards, research_search finds a ticker or dataset, research_card runs one card (quotes, financials, option chains, yield curves, macro, filings, news) and names its source; quote cards are free, metered cards (derived analytics, FRED, EIA) cost $0.03 USDC each. research_analyst asks the AI analyst ($0.35 per query). Paid calls draw on the account\'s prepaid agent credit (b1dz.com/pricing) or answer HTTP 402 with an x402 offer. watchlist_get and watchlist_edit read and change the user\'s research watchlist; a watchlist never trades. Stocks through the user\'s own broker: broker_account reads it; place_stock_order and cancel_stock_order need the trade:equity scope, charge buys to this connection\'s budget, and can be real money when the account is live, so confirm with the user first.',
+        'b1dz crypto trading and market research for agents. get_budget, get_portfolio and get_quote are read-only. Account overview (read-only): pnl_summary (earnings and losses by period, realized and unrealized), trading_status (workers and whether trading is locked), venue_balances, recent_trades, recent_alerts. place_order queues a crypto BUY, hard-capped by this connection\'s budget; it fails when the connection has no trading budget. Research (read-only, public sources): research_catalog lists the cards, research_search finds a ticker or dataset, research_card runs one card (quotes, financials, option chains, yield curves, macro, filings, news) and names its source; quote cards are free, metered cards (derived analytics, FRED, EIA) cost $0.03 USDC each. research_analyst asks the AI analyst ($0.35 per query). Paid calls draw on the account\'s prepaid agent credit (b1dz.com/pricing) or answer HTTP 402 with an x402 offer. watchlist_get and watchlist_edit read and change the user\'s research watchlist; a watchlist never trades. Stocks through the user\'s own broker: broker_account reads it; place_stock_order and cancel_stock_order need the trade:equity scope, charge buys to this connection\'s budget, and can be real money when the account is live, so confirm with the user first.',
     });
   }
   if (msg.method.startsWith('notifications/')) return new Response(null, { status: 202, headers: CORS_HEADERS });

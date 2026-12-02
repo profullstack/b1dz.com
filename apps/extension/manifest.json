@@ -1,33 +1,37 @@
 {
   "manifest_version": 3,
-  "name": "b1dz Sync",
-  "version": "0.12.0",
-  "description": "Sync your DealDash session to b1dz.com so the daemon can bid on your behalf.",
-  "permissions": [
-    "cookies",
-    "storage",
-    "activeTab"
-  ],
-  "host_permissions": [
-    "https://*.dealdash.com/*",
-    "https://b1dz.com/*",
-    "http://localhost:3000/*"
-  ],
+  "name": "b1dz overlord",
+  "short_name": "b1dz overlord",
+  "version": "0.13.0",
+  "description": "Your b1dz.com trading in a side panel: earnings and losses, open positions, trades, trading workers, balances per venue, watchlist, alerts and advis0r scores. Trade from it too, every order confirmed first. Sign in with b1dz or CoinPay.",
+  "homepage_url": "https://b1dz.com",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "action": {
-    "default_popup": "src/popup.html",
+    "default_title": "b1dz overlord",
     "default_icon": {
       "16": "icons/icon-16.png",
       "48": "icons/icon-48.png",
       "128": "icons/icon-128.png"
     }
   },
-  "icons": {
-    "16": "icons/icon-16.png",
-    "48": "icons/icon-48.png",
-    "128": "icons/icon-128.png"
+  "side_panel": {
+    "default_path": "sidepanel.html"
   },
   "background": {
     "service_worker": "src/background.js",
     "type": "module"
-  }
+  },
+  "permissions": [
+    "storage",
+    "identity",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "https://b1dz.com/*"
+  ],
+  "minimum_chrome_version": "116"
 }

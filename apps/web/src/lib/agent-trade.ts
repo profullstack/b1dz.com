@@ -85,7 +85,8 @@ async function readCryptoState(agent: AuthedAgent): Promise<Record<string, unkno
 
 export async function getAgentPortfolio(agent: AuthedAgent): Promise<AgentOrderResult> {
   const payload = await readCryptoState(agent);
-  const trade = (payload?.trade ?? payload) as Record<string, unknown> | undefined;
+  // The daemon writes the live block as `tradeStatus`; `trade` is the older shape.
+  const trade = (payload?.tradeStatus ?? payload?.trade ?? payload) as Record<string, unknown> | undefined;
   return {
     status: 200,
     body: {
@@ -99,7 +100,7 @@ export async function getAgentPortfolio(agent: AuthedAgent): Promise<AgentOrderR
 export async function getAgentQuote(agent: AuthedAgent, pair: string): Promise<AgentOrderResult> {
   if (!pair) return { status: 400, body: { error: 'pair required' } };
   const payload = await readCryptoState(agent);
-  const trade = (payload?.trade ?? payload) as { positions?: Array<{ pair: string; exchange: string; currentPrice: number }> } | undefined;
+  const trade = (payload?.tradeStatus ?? payload?.trade ?? payload) as { positions?: Array<{ pair: string; exchange: string; currentPrice: number }> } | undefined;
   const pos = (trade?.positions ?? []).find((p) => p.pair.toUpperCase() === pair.toUpperCase());
   if (!pos) return { status: 404, body: { error: `no live price for ${pair} (not in active set)`, pair } };
   return { status: 200, body: { pair: pos.pair, exchange: pos.exchange, price: pos.currentPrice } };
