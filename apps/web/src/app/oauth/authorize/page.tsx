@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { checkAuthorize, type AuthorizeParams } from '@/lib/mcp-oauth';
+import { checkAuthorize, signInRedirect, type AuthorizeParams } from '@/lib/mcp-oauth';
 import { createAdminSupabase, createServerSupabase } from '@/lib/supabase';
 import ConsentForm from './consent-form';
 
@@ -16,7 +16,8 @@ const FIELDS = ['response_type', 'client_id', 'redirect_uri', 'code_challenge', 
 
 /**
  * OAuth 2.1 authorization endpoint for the MCP server at /api/agent/mcp. Not
- * signed in: round trip through /login (password or CoinPay) and back. Signed
+ * signed in: round trip through /login (password or CoinPay) and back, or straight
+ * through CoinPay with provider=coinpay. Signed
  * in: name the client, let the user pick read-only or a capped trading budget,
  * and post the decision to /api/oauth/authorize.
  */
@@ -44,7 +45,7 @@ export default async function OAuthAuthorizePage({ searchParams }: { searchParam
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect(`/login?next=${encodeURIComponent(`/oauth/authorize?${new URLSearchParams(params).toString()}`)}`);
+  if (!user) redirect(signInRedirect(params, typeof raw.provider === 'string' ? raw.provider : null));
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 py-10">

@@ -1,16 +1,22 @@
 name: Extension release
 
-# Puts the b1dz Sync extension on a GitHub release (extension-v<version>,
+# The b1dz overlord browser extension (apps/extension): tested on every PR that
+# touches it, and put on a GitHub release (extension-v<version>,
 # b1dz-sync-chrome.zip) whenever apps/extension changes version on master.
-# The TronBrowser store picks the zip up from there on its own
-# (profullstack/tronbrowser.dev apps/extensions/house.json + store-sync.yml).
+# The TronBrowser store picks the zip up from there on its own under the
+# b1dz-sync slug (profullstack/tronbrowser.dev apps/extensions/house.json +
+# store-sync.yml), so the asset name stays b1dz-sync-chrome.zip.
 #
-# The extension has no build step: the zip is apps/extension as checked in.
-# An existing release for the manifest's version is left alone, so pushes that
-# do not bump the version are no-ops. Not marked "latest", so the app's own
-# v* release series keeps that.
+# The extension has no build step: scripts/pack.sh zips the files as checked in
+# (tests left out). An existing release for the manifest's version is left
+# alone, so pushes that do not bump the version are no-ops. Not marked
+# "latest", so the app's own v* release series keeps that.
 
 on:
+  pull_request:
+    paths:
+      - apps/extension/**
+      - .github/workflows/extension-release.yml
   push:
     branches: [master]
     paths:
@@ -21,7 +27,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: extension-release
+  group: extension-release-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -29,8 +35,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Test
+        working-directory: apps/extension
+        run: bun test
+
+      - name: Pack
+        working-directory: apps/extension
+        run: bash scripts/pack.sh
 
       - name: Release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -40,9 +56,7 @@ jobs:
             echo "$tag is already released"
             exit 0
           fi
-          (cd apps/extension && zip -r -X -q "$GITHUB_WORKSPACE/b1dz-sync-chrome.zip" . -x '*.DS_Store')
-          unzip -l b1dz-sync-chrome.zip
-          gh release create "$tag" b1dz-sync-chrome.zip \
+          gh release create "$tag" apps/extension/dist/b1dz-sync-chrome.zip \
             --target "$GITHUB_SHA" --latest=false \
-            --title "b1dz Sync extension $version" \
-            --notes "Browser extension $version. \`b1dz-sync-chrome.zip\` is the Chromium bundle, also published to https://tronbrowser.dev/store/ automatically."
+            --title "b1dz overlord extension $version" \
+            --notes "b1dz overlord $version: your b1dz.com trading in a browser side panel (earnings and losses, positions, trades, workers, balances, watchlist, alerts, advis0r scores; trades confirmed first). Sign in with b1dz or CoinPay. \`b1dz-sync-chrome.zip\` is the Chromium bundle, also published to https://tronbrowser.dev/store/ automatically."

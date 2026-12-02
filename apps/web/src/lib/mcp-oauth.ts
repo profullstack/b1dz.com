@@ -255,6 +255,21 @@ export type AuthorizeCheck =
   | { ok: false; redirect: string }
   | { ok: true; client: OAuthClient; redirectUri: string; challenge: string; state: string | null; resource: string | null };
 
+/**
+ * Where a signed-out person goes before the consent screen. The default is
+ * /login (password, passkey or CoinPay). `provider=coinpay` on the authorize
+ * URL (the b1dz overlord extension's "Sign in with CoinPay") skips straight to
+ * CoinPay sign-in. Either way the person comes back to this same authorize
+ * request, signed in to b1dz (CoinPay binds by its account id, never by email),
+ * and still decides on the b1dz consent screen. The hint is dropped from the
+ * return path so it cannot loop.
+ */
+export function signInRedirect(params: Record<string, string>, provider?: string | null): string {
+  const back = `/oauth/authorize?${new URLSearchParams(params).toString()}`;
+  if (provider === 'coinpay') return `/api/v1/coinpay/oauth/start?next=${encodeURIComponent(back)}`;
+  return `/login?next=${encodeURIComponent(back)}`;
+}
+
 export function errorRedirect(redirectUri: string, error: string, description: string, state: string | null): string {
   const u = new URL(redirectUri);
   u.searchParams.set('error', error);

@@ -28,6 +28,8 @@ vi.mock('@/lib/research-api', () => ({
   cardAsText: (run: { title: string }) => `${run.title} as text`,
 }));
 
+vi.mock('@b1dz/core', async (orig) => ({ ...(await orig<Record<string, unknown>>()), getRuntimeSourceState: async () => null }));
+
 async function importRoute() {
   return (await import('./route.js')) as typeof import('./route.js');
 }
@@ -80,7 +82,7 @@ describe('MCP route (e2e)', () => {
     const res = await POST(rpc('tools/list') as never);
     const body = await res.json();
     const names = (body.result.tools as Array<{ name: string }>).map((t) => t.name).sort();
-    expect(names).toEqual(['broker_account', 'cancel_stock_order', 'get_budget', 'get_portfolio', 'get_quote', 'place_order', 'place_stock_order', 'research_analyst', 'research_card', 'research_catalog', 'research_search', 'watchlist_edit', 'watchlist_get']);
+    expect(names).toEqual(['broker_account', 'cancel_stock_order', 'get_budget', 'get_portfolio', 'get_quote', 'place_order', 'place_stock_order', 'pnl_summary', 'recent_alerts', 'recent_trades', 'research_analyst', 'research_card', 'research_catalog', 'research_search', 'trading_status', 'venue_balances', 'watchlist_edit', 'watchlist_get']);
     for (const t of body.result.tools.filter((x: { name: string }) => x.name.startsWith('research_'))) {
       expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     }
@@ -89,6 +91,31 @@ describe('MCP route (e2e)', () => {
     const order = body.result.tools.find((t: { name: string }) => t.name === 'place_order');
     expect(order.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     for (const t of body.result.tools) expect(t.title).toBeTruthy();
+  });
+
+  it('marks the account overview tools read-only and answers trading_status from the daemon state', async () => {
+    const { POST } = await importRoute();
+    const list = await (await POST(rpc('tools/list') as never)).json();
+    for (const n of ['pnl_summary', 'trading_status', 'venue_balances', 'recent_trades', 'recent_alerts']) {
+      const t = list.result.tools.find((x: { name: string }) => x.name === n);
+      expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    }
+    const rows = [{ source_id: 'crypto-trade', payload: { enabled: true, daemon: { status: 'locked', lockReason: 'locked: unlock to resume', lastTickAt: new Date().toISOString() } }, updated_at: null }];
+    const chain = (data: unknown) => {
+      const q: Record<string, unknown> = {};
+      for (const m of ['select', 'eq', 'in', 'order', 'limit']) q[m] = () => q;
+      q.maybeSingle = async () => ({ data: null, error: null });
+      q.then = (r: (v: unknown) => void) => r({ data, error: null });
+      return q;
+    };
+    authenticateAgentMock.mockResolvedValueOnce({ token: { scopes: ['read'] }, scopes: ['read'], tokenId: 't', userId: 'u', admin: { from: (t: string) => chain(t === 'source_state' ? rows : []) } });
+    const res = await POST(rpc('tools/call', { name: 'trading_status', arguments: {} }) as never);
+    const body = await res.json();
+    expect(body.result.isError).toBe(false);
+    const out = JSON.parse(body.result.content[0].text);
+    expect(out.locked).toBe(true);
+    expect(out.unlockUrl).toBe('https://b1dz.com/settings');
+    expect(out.workers.find((w: { id: string }) => w.id === 'crypto-trade').status).toBe('locked');
   });
 
   it('401s tool calls without a valid agent token', async () => {

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>b1dz overlord</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header class="top">
+    <img src="icons/icon-48.png" alt="" class="logo">
+    <span class="brand">b1dz <b>overlord</b></span>
+    <div class="modes" id="modes" role="tablist" aria-label="Mode" hidden>
+      <button data-mode="overview" title="Read-only: earnings, positions, workers">overview</button>
+      <button data-mode="control" title="Actions: trades and orders, each one confirmed first">control</button>
+    </div>
+    <span class="live" id="live" title="Auto-refresh" hidden></span>
+  </header>
+
+  <section id="signedout" class="signin" hidden>
+    <h1>Your b1dz trading, in a side panel.</h1>
+    <p class="dim">Earnings and losses, open positions, trades, your trading workers, balances per venue, watchlist, alerts and advis0r scores. Trade from here too, and every trade asks first.</p>
+    <button id="signin-b1dz" class="primary big">Sign in with b1dz</button>
+    <button id="signin-coinpay" class="big">Sign in with CoinPay</button>
+    <p class="fine dim">Both end on the b1dz.com consent screen. The connection is read-only unless you give it a trading budget there, and you can revoke it any time in b1dz.com/settings.</p>
+    <p class="status" id="signin-status"></p>
+  </section>
+
+  <section id="app" hidden>
+    <nav class="tabs" id="tabs" role="tablist">
+      <button data-tab="overview">P&amp;L</button>
+      <button data-tab="positions">Positions</button>
+      <button data-tab="trades">Trades</button>
+      <button data-tab="workers">Workers</button>
+      <button data-tab="balances">Balances</button>
+      <button data-tab="watchlist">Watch &amp; alerts</button>
+      <button data-tab="advis0r">advis0r</button>
+      <button data-tab="account">Account</button>
+    </nav>
+    <div id="banner"></div>
+    <main id="view"></main>
+    <footer class="foot">
+      <span class="status" id="status"></span>
+      <button id="reload" class="quiet" title="Refresh now">refresh</button>
+    </footer>
+  </section>
+
+  <script type="module" src="src/sidepanel.js"></script>
+</body>
+</html>

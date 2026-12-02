@@ -8,7 +8,7 @@ vi.mock('./agent-tokens', () => ({
   tokenSpentThisWindow: (...args: unknown[]) => tokenSpentMock(...args),
 }));
 
-import { placeAgentOrder, getAgentBudget, getAgentQuote } from './agent-trade.js';
+import { placeAgentOrder, getAgentBudget, getAgentPortfolio, getAgentQuote } from './agent-trade.js';
 import type { AuthedAgent } from './api-auth.js';
 
 /** Minimal fake admin client capturing source_state reads/writes + audit inserts. */
@@ -165,6 +165,15 @@ describe('getAgentQuote (contract)', () => {
     const res = await getAgentQuote(agent({}, admin), 'btc-usd');
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ pair: 'BTC-USD', exchange: 'kraken', price: 65000 });
+  });
+
+  it('reads the daemon\'s tradeStatus block (the shape crypto-trade writes)', async () => {
+    const { admin } = makeAdmin([], { tradeStatus: { positions: [{ pair: 'ETH-USD', exchange: 'gemini', currentPrice: 3000 }], dailyPnl: 1.5 } });
+    const res = await getAgentQuote(agent({}, admin), 'ETH-USD');
+    expect(res.body).toMatchObject({ pair: 'ETH-USD', price: 3000 });
+    const pf = await getAgentPortfolio(agent({}, admin));
+    expect(pf.body).toMatchObject({ dailyPnl: 1.5 });
+    expect((pf.body.positions as unknown[]).length).toBe(1);
   });
 
   it('404s when the pair has no live price', async () => {
