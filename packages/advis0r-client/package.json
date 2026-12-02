@@ -1,0 +1,26 @@
+{
+  "name": "@b1dz/advis0r-client",
+  "version": "0.12.0",
+  "private": true,
+  "type": "module",
+  "description": "Typed, keyless client for advis0r.com research (stock reports and crypto technical reports). Never throws: any failure is null.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint src",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "latest",
+    "typescript": "latest",
+    "vitest": "latest"
+  }
+}

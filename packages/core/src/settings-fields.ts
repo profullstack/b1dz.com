@@ -180,6 +180,9 @@ export const PLAIN_NUMBER_FIELDS = [
   'EQUITY_MIN_SIGNAL',
   'EQUITY_ACCOUNT_EQUITY_USD',
   'EQUITY_CLOSE_BUFFER_MIN',
+  // advis0r overlay on equity buys
+  'ADVIS0R_MIN_SCORE',
+  'ADVIS0R_MAX_AGE_DAYS',
   // AI analyzer
   'AI_MAX_CALLS_PER_MIN',
 ] as const;
@@ -198,6 +201,7 @@ export const PLAIN_BOOL_FIELDS = [
   // Equities gates + per-broker paper toggles
   'EQUITIES_ENABLED',
   'EQUITY_TRADE_EXECUTION',
+  'ADVIS0R_OVERLAY',
   'ALLOW_OVERNIGHT',
   'EQUITY_EXTENDED_HOURS',
   'EQUITY_PDT_GUARD',

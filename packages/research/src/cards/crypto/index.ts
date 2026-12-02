@@ -5,6 +5,7 @@
  * dashboards here.
  */
 import type { AreaModule, DashboardDef, SearchHit } from '../../types.js';
+import { advis0rCryptoCards } from './advis0r.js';
 import { bitcoinCards } from './bitcoin.js';
 import { coinCards } from './coin.js';
 import { defiCards } from './defi.js';
@@ -36,7 +37,7 @@ export const cryptoDashboards: DashboardDef[] = [
     group: GROUP,
     tabs: [
       { id: 'spot', title: 'Overview', cards: ['crypto.coin-profile', 'derivatives.crypto-history', 'crypto.coin-cap-history'] },
-      { id: 'technicals', title: 'Technicals', cards: ['crypto.technical-summary', 'crypto.trendlines', 'crypto.patterns'] },
+      { id: 'technicals', title: 'Technicals', cards: ['crypto.technical-summary', 'crypto.advis0r', 'crypto.trendlines', 'crypto.patterns'] },
       { id: 'venues', title: 'Venues', cards: ['crypto.price-compare', 'crypto.coin-venues'] },
       { id: 'book', title: 'Order book', cards: ['crypto.spot-book', 'derivatives.crypto-order-book'] },
       { id: 'options', title: 'Options', cards: ['derivatives.crypto-options', 'derivatives.crypto-options-expiries'] },
@@ -226,7 +227,7 @@ export function cryptoSearch(query: string): SearchHit[] {
 }
 
 export const crypto: AreaModule = {
-  cards: [...marketCards, ...coinCards, ...perpCards, ...defiCards, ...stablecoinCards, ...bitcoinCards, ...ethereumCards, ...equityCards, ...exchangeCards, ...cryptoNewsCards],
+  cards: [...marketCards, ...coinCards, ...advis0rCryptoCards, ...perpCards, ...defiCards, ...stablecoinCards, ...bitcoinCards, ...ethereumCards, ...equityCards, ...exchangeCards, ...cryptoNewsCards],
   dashboards: cryptoDashboards,
   search: async (_ctx, query) => cryptoSearch(query),
 };

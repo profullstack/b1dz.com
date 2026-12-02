@@ -42,6 +42,9 @@ export function EquitiesSection({
   const [maxPosition, setMaxPosition] = useState(readPlainNumber(data, 'EQUITY_MAX_POSITION_USD'));
   const [minSignal, setMinSignal] = useState(readPlainNumber(data, 'EQUITY_MIN_SIGNAL'));
   const [acctEquity, setAcctEquity] = useState(readPlainNumber(data, 'EQUITY_ACCOUNT_EQUITY_USD'));
+  const [advis0rOn, setAdvis0rOn] = useState(data.plain['ADVIS0R_OVERLAY'] === undefined ? true : readPlainBool(data, 'ADVIS0R_OVERLAY'));
+  const [advis0rMin, setAdvis0rMin] = useState(readPlainNumber(data, 'ADVIS0R_MIN_SCORE'));
+  const [advis0rAge, setAdvis0rAge] = useState(readPlainNumber(data, 'ADVIS0R_MAX_AGE_DAYS'));
 
   const num = (s: string) => (s.trim() === '' ? null : Number(s));
 
@@ -60,6 +63,9 @@ export function EquitiesSection({
           EQUITY_MAX_POSITION_USD: num(maxPosition),
           EQUITY_MIN_SIGNAL: num(minSignal),
           EQUITY_ACCOUNT_EQUITY_USD: num(acctEquity),
+          ADVIS0R_OVERLAY: advis0rOn,
+          ADVIS0R_MIN_SCORE: num(advis0rMin),
+          ADVIS0R_MAX_AGE_DAYS: num(advis0rAge),
         },
       },
       { cryptoKey },
@@ -101,6 +107,16 @@ export function EquitiesSection({
         <NumberRow field="EQUITY_MAX_POSITION_USD" label="Max position per symbol (USD)" value={maxPosition} onChange={setMaxPosition} hint="Default 2000" />
         <NumberRow field="EQUITY_MIN_SIGNAL" label="Min signal strength (0–1)" value={minSignal} onChange={setMinSignal} hint="Ignore weaker signals, e.g. 0.1" />
         <BoolRow field="EQUITY_EXTENDED_HOURS" label="Allow pre/post-market entries" value={extendedHours} onChange={setExtendedHours} />
+      </SectionShell>
+
+      <SectionShell
+        title="advis0r research overlay"
+        description="Before each BUY the daemon reads the advis0r.com report for the symbol. A fresh report scoring under the minimum skips the buy; otherwise per-trade USD is scaled by 0.5 + score × confidence (0.5×–1.5×), still inside the max-position and buying-power caps. A missing or stale report is neutral (1×). Sells and exits are never blocked or shrunk."
+        onSave={onSave}
+      >
+        <BoolRow field="ADVIS0R_OVERLAY" label="Use advis0r research on buys" value={advis0rOn} onChange={setAdvis0rOn} />
+        <NumberRow field="ADVIS0R_MIN_SCORE" label="Min advis0r score (0–100)" value={advis0rMin} onChange={setAdvis0rMin} hint="Default 40; a fresh report below this skips the buy" />
+        <NumberRow field="ADVIS0R_MAX_AGE_DAYS" label="Max report age (days)" value={advis0rAge} onChange={setAdvis0rAge} hint="Default 14; older reports are ignored (neutral)" />
       </SectionShell>
 
       <SectionShell

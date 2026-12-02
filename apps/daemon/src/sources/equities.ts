@@ -21,10 +21,14 @@
 import type { SourceWorker, UserContext } from '../types.js';
 import { STRATEGY_PLUGINS } from '@b1dz/source-strategies';
 import {
+  advis0rBuyOverlay,
   decideEquityOrder,
   countRecentDayTrades,
+  DEFAULT_ADVIS0R_OVERLAY,
+  type Advis0rOverlayConfig,
   type EquityRiskConfig,
 } from '@b1dz/equity-engine';
+import { createAdvis0rClient, reportAgeDays } from '@b1dz/advis0r-client';
 import {
   getB1dzVersion,
   etParts,
@@ -35,6 +39,7 @@ import {
 import { loadUserConfig, type UserConfig } from '../user-config.js';
 import { primaryBroker, refreshOauthTokens, userBool } from '../brokers.js';
 import { combineStrategies, forAssetClass, loadUserStrategies } from '../user-strategies.js';
+import { logRaw } from './activity-log.js';
 
 const POLL_INTERVAL_MS = 30_000;
 const HISTORY_CAP = 120;
@@ -51,13 +56,29 @@ function riskConfig(cfg: UserConfig): EquityRiskConfig {
   };
 }
 
+function advis0rConfig(cfg: UserConfig): Advis0rOverlayConfig {
+  return {
+    enabled: userBool(cfg, 'ADVIS0R_OVERLAY', DEFAULT_ADVIS0R_OVERLAY.enabled),
+    minScore: cfg.getNumber('ADVIS0R_MIN_SCORE', DEFAULT_ADVIS0R_OVERLAY.minScore)!,
+    maxAgeDays: cfg.getNumber('ADVIS0R_MAX_AGE_DAYS', DEFAULT_ADVIS0R_OVERLAY.maxAgeDays)!,
+  };
+}
+
+/**
+ * One shared advis0r client (public, keyless research; the same report for
+ * every user). 30 min cache, 8 s timeout, never throws: no report = neutral.
+ */
+const advis0r = createAdvis0rClient({ onError: (m) => logRaw(`[equities] ${m}`, 'equities') });
+
 function watchlist(cfg: UserConfig): string[] {
   return (cfg.getPlain('EQUITY_WATCHLIST', 'SPY,AAPL,MSFT') ?? '')
     .split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
 }
 
 interface SymbolState { history: { bid: number; ask: number; ts: number }[]; openedEtDate?: string; }
-interface RecentOrder { at: string; symbol: string; side: string; status: string; executed: boolean; note: string; }
+/** What advis0r said about a buy: shown in the UI next to the order. */
+interface Advis0rNote { score: number | null; confidence: number | null; ageDays: number | null; multiplier: number; action: 'skip' | 'size'; reason: string; at: string; }
+interface RecentOrder { at: string; symbol: string; side: string; status: string; executed: boolean; note: string; advis0r?: Advis0rNote; }
 
 /** Pick the strongest signal across the given strategies for one snapshot. */
 function strongestSignal(strategies: readonly Pick<StrategyPlugin, 'evaluate'>[], snap: MarketSnapshot, history: MarketSnapshot[]): Signal | null {
@@ -98,6 +119,7 @@ export const equitiesWorker: SourceWorker = {
     }
 
     const risk = riskConfig(cfg);
+    const overlayCfg = advis0rConfig(cfg);
     const symbols = watchlist(cfg);
     const executionEnabled = userBool(cfg, 'EQUITY_TRADE_EXECUTION', false);
     const equityUsd = cfg.getNumber('EQUITY_ACCOUNT_EQUITY_USD'); // optional; enables PDT guard
@@ -107,6 +129,7 @@ export const equitiesWorker: SourceWorker = {
     const watch = (payload.watch as Record<string, SymbolState>) ?? {};
     const dayTrades = (payload.dayTrades as number[]) ?? [];
     const recentOrders = (payload.recentOrders as RecentOrder[]) ?? [];
+    const advis0rBySymbol = (payload.advis0r as Record<string, Advis0rNote>) ?? {};
 
     let buyingPowerUsd = 0;
     let positionsBySymbol = new Map<string, number>();
@@ -140,23 +163,53 @@ export const equitiesWorker: SourceWorker = {
         const signal = strongestSignal(strategies, snap, snaps.slice(0, -1));
         if (!signal) continue;
 
+        // advis0r overlay — BUYS ONLY. Sells/exits never consult it, so they are
+        // never blocked or shrunk. It can skip a buy on a fresh low score or
+        // scale per-trade USD; the engine's position and buying-power caps
+        // below still bound the size.
+        let tradeRisk = risk;
+        let a0: Advis0rNote | undefined;
+        if (signal.side === 'buy' && overlayCfg.enabled) {
+          const report = await advis0r.ticker(symbol);
+          const ageDays = report ? reportAgeDays(report, now.getTime()) : null;
+          const overlay = advis0rBuyOverlay(report ? { score: report.overallScore, confidence: report.confidence, ageDays } : null, overlayCfg);
+          a0 = {
+            score: report?.overallScore ?? null, confidence: report?.confidence ?? null,
+            ageDays: ageDays === null ? null : Math.round(ageDays * 10) / 10,
+            multiplier: overlay.multiplier, action: overlay.action, reason: overlay.reason, at: nowIso,
+          };
+          advis0rBySymbol[symbol] = a0;
+          logRaw(`[equities] ${symbol} buy signal: ${overlay.reason}`, 'equities');
+          if (overlay.action === 'skip') {
+            // One log row per symbol until the reason changes, not one every tick.
+            const last = [...recentOrders].reverse().find((o) => o.symbol === symbol);
+            if (!(last && last.status === 'advis0r-skip' && last.note === overlay.reason)) {
+              recentOrders.push({ at: nowIso, symbol, side: 'buy', status: 'advis0r-skip', executed: false, note: overlay.reason, advis0r: a0 });
+            }
+            continue;
+          }
+          if (overlay.multiplier !== 1) tradeRisk = { ...risk, perTradeUsd: risk.perTradeUsd * overlay.multiplier };
+        }
+
         const qty = positionsBySymbol.get(symbol) ?? 0;
         const decision = decideEquityOrder({
           signal, symbol, session, haltState: 'none', lastPrice: quote.last || (quote.bid + quote.ask) / 2,
           account: { buyingPowerUsd, equityUsd, recentDayTrades: countRecentDayTrades(dayTrades, now.getTime()) },
           position: { qty, openedToday: st.openedEtDate === etDate },
-          config: risk, supportsFractional: broker.supportsFractional, now,
+          config: tradeRisk, supportsFractional: broker.supportsFractional, now,
         });
 
         if (decision.action === 'skip') continue;
+        const a0Note = a0 && decision.order.side === 'buy' ? ` · ${a0.reason}` : '';
+        const a0Field = a0 && decision.order.side === 'buy' ? { advis0r: a0 } : {};
 
         if (!shouldExecute) {
-          recentOrders.push({ at: nowIso, symbol, side: decision.order.side, status: 'gated', executed: false, note: `${decision.reason} — live execution off (EQUITY_TRADE_EXECUTION)` });
+          recentOrders.push({ at: nowIso, symbol, side: decision.order.side, status: 'gated', executed: false, note: `${decision.reason}${a0Note} — live execution off (EQUITY_TRADE_EXECUTION)`, ...a0Field });
           continue;
         }
 
         const result = await broker.connector.placeOrder(decision.order);
-        recentOrders.push({ at: nowIso, symbol, side: decision.order.side, status: result.status ?? (result.ok ? 'accepted' : 'failed'), executed: result.ok, note: result.ok ? decision.reason : result.message.slice(0, 160) });
+        recentOrders.push({ at: nowIso, symbol, side: decision.order.side, status: result.status ?? (result.ok ? 'accepted' : 'failed'), executed: result.ok, note: result.ok ? `${decision.reason}${a0Note}`.slice(0, 240) : result.message.slice(0, 160), ...a0Field });
 
         if (result.ok) {
           if (decision.order.side === 'buy' && qty <= 0) {
@@ -187,6 +240,8 @@ export const equitiesWorker: SourceWorker = {
       dayTrades: prunedDayTrades,
       recentDayTrades: countRecentDayTrades(prunedDayTrades, now.getTime()),
       recentOrders,
+      advis0r: Object.fromEntries(Object.entries(advis0rBySymbol).filter(([sym]) => symbols.includes(sym))),
+      advis0rOverlay: overlayCfg,
       strategies: mine.length ? mine.map((s) => ({ id: s.id, name: s.name, source: 'user' })) : STRATEGY_PLUGINS.map((s) => ({ id: s.manifest.id, name: s.manifest.name, source: 'built-in' })),
       daemon: { lastTickAt: nowIso, worker: 'equities', status: 'running', version },
     });
