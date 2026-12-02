@@ -1,6 +1,6 @@
 {
   "name": "@b1dz/research",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "description": "Market research cards for b1dz: equities, options, rates, credit, FX, futures, energy, shipping, macro, filings and news from public and official sources. One registry, rendered by the TUI, CLI, API and MCP.",
@@ -29,6 +29,9 @@
     "lint": "eslint src",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@b1dz/advis0r-client": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "latest",

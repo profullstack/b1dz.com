@@ -82,6 +82,7 @@ const config: NextConfig = {
     ];
   },
   transpilePackages: [
+    '@b1dz/advis0r-client',
     '@b1dz/ai-analyzer',
     '@b1dz/core',
     '@b1dz/research',

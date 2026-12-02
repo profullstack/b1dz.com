@@ -1,5 +1,6 @@
 /** Equities, indices, ETFs, factors and SEC research. */
 import type { AreaModule, CardDef, DashboardDef } from '../../types.js';
+import { advis0rCards } from './advis0r.js';
 import { bankCards } from './company-bank.js';
 import { estimateCards } from './company-estimates.js';
 import { financialCards } from './company-financials.js';
@@ -16,6 +17,7 @@ import { secCards } from './sec-research.js';
 
 const cards: CardDef[] = [
   ...overviewCards,
+  ...advis0rCards,
   ...financialCards,
   ...estimateCards,
   ...peerCards,
@@ -42,6 +44,7 @@ const dashboards: DashboardDef[] = [
     group: EQUITIES,
     tabs: [
       { id: 'overview', title: 'Overview', cards: ['equities.price-history', 'equities.snapshot', 'equities.analyst-targets', 'equities.rating-changes', 'equities.news'] },
+      { id: 'advis0r', title: 'advis0r', cards: ['equities.advis0r'] },
       { id: 'statements', title: 'Statements', cards: ['equities.income-statement', 'equities.balance-sheet', 'equities.cash-flow'] },
       { id: 'estimates', title: 'Estimates', cards: ['equities.earnings', 'equities.surprise-history', 'equities.estimate-revisions', 'equities.earnings-release'] },
       { id: 'technicals', title: 'Technicals', cards: ['technicals.summary', 'technicals.trendlines', 'technicals.patterns'] },

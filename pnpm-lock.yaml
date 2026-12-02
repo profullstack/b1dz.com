@@ -165,6 +165,9 @@ importers:
       '@b1dz/adapters-solana':
         specifier: workspace:*
         version: link:../../packages/adapters-solana
+      '@b1dz/advis0r-client':
+        specifier: workspace:*
+        version: link:../../packages/advis0r-client
       '@b1dz/ai-analyzer':
         specifier: workspace:*
         version: link:../../packages/ai-analyzer
@@ -451,6 +454,18 @@ importers:
         specifier: latest
         version: 5.1.2(@types/node@26.6.11)(vite@8.0.7(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
+  packages/advis0r-client:
+    devDependencies:
+      '@types/node':
+        specifier: latest
+        version: 26.6.11
+      typescript:
+        specifier: latest
+        version: 7.0.2
+      vitest:
+        specifier: latest
+        version: 5.1.2(@types/node@26.6.11)(vite@8.0.7(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
   packages/ai-analyzer:
     dependencies:
       '@b1dz/core':
@@ -591,6 +606,10 @@ importers:
         version: 5.1.2(@types/node@26.6.11)(vite@8.0.7(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/research:
+    dependencies:
+      '@b1dz/advis0r-client':
+        specifier: workspace:*
+        version: link:../advis0r-client
     devDependencies:
       '@types/node':
         specifier: latest

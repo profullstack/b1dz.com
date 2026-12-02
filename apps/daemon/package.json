@@ -1,6 +1,6 @@
 {
   "name": "@b1dz/daemon",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "bin": {
@@ -19,6 +19,7 @@
     "@b1dz/adapters-evm": "workspace:*",
     "@b1dz/adapters-pumpfun": "workspace:*",
     "@b1dz/adapters-solana": "workspace:*",
+    "@b1dz/advis0r-client": "workspace:*",
     "@b1dz/ai-analyzer": "workspace:*",
     "@b1dz/core": "workspace:*",
     "@b1dz/equity-engine": "workspace:*",

@@ -12,6 +12,16 @@ import type { Signal, MarketSession, BrokerOrderArgs } from '@b1dz/core';
 import { countRecentDayTrades, isPdtRestricted, wouldExceedPdt } from './pdt.js';
 
 export { countRecentDayTrades, isPdtRestricted, wouldExceedPdt } from './pdt.js';
+export {
+  advis0rBuyOverlay,
+  advis0rMultiplier,
+  ADVIS0R_SIZE_MAX,
+  ADVIS0R_SIZE_MIN,
+  DEFAULT_ADVIS0R_OVERLAY,
+  type Advis0rOverlay,
+  type Advis0rOverlayConfig,
+  type Advis0rView,
+} from './advis0r.js';
 
 export interface EquityRiskConfig {
   /** Notional USD per entry. */
