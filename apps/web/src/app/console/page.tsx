@@ -5,6 +5,7 @@ import { createServerSupabase } from '@/lib/supabase';
 import { ConsoleClient } from './console-client';
 import { RenewalBanner } from '@/components/renewal-banner';
 import { SignOutForm } from '@/components/sign-out-form';
+import { InboxBell } from '@/components/inbox-bell';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +28,7 @@ export default async function ConsolePage() {
           <Link href="/store" className="text-zinc-400 hover:text-zinc-200">Store</Link>
           <Link href="/settings" className="text-zinc-400 hover:text-zinc-200">Settings</Link>
           <span className="text-zinc-400">{user.email}</span>
+          <InboxBell />
           <SignOutForm className="text-zinc-500 hover:text-zinc-300" />
         </div>
       </nav>

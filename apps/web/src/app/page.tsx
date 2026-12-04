@@ -8,6 +8,7 @@ import {
   UniswapV4Logo, PancakeSwapLogo, RaydiumLogo, OrcaLogo, AerodromeLogo,
 } from './_components/brand-logos';
 import { SignOutForm } from '@/components/sign-out-form';
+import { InboxBell } from '@/components/inbox-bell';
 import { PLUGIN_CATALOG } from '@b1dz/core';
 
 export const dynamic = 'force-dynamic';
@@ -183,6 +184,7 @@ export default async function LandingPage() {
               <Link href="/console" className="text-sm text-orange-300 hover:text-orange-200 transition">Console</Link>
               <Link href="/settings" className="text-sm text-zinc-400 hover:text-zinc-200 transition">Settings</Link>
               <span className="text-sm text-zinc-500">{user.email}</span>
+              <InboxBell />
               <SignOutForm className="text-sm text-zinc-500 hover:text-zinc-300 transition" />
             </>
           ) : (
