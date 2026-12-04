@@ -236,7 +236,7 @@ importers:
         version: link:../../packages/wallet-service
       '@supabase/supabase-js':
         specifier: latest
-        version: 2.119.2
+        version: 2.120.0
       tsx:
         specifier: latest
         version: 4.23.15
@@ -286,6 +286,12 @@ importers:
       '@profullstack/affiliates':
         specifier: 0.3.0
         version: 0.3.0(react@19.3.1)
+      '@profullstack/agentic-advisor-finance':
+        specifier: ^0.1.1
+        version: 0.1.1
+      '@profullstack/ai-providers':
+        specifier: ^0.3.3
+        version: 0.3.3
       '@profullstack/coinpay':
         specifier: ^0.25.0
         version: 0.25.0(@types/node@26.6.11)
@@ -294,7 +300,7 @@ importers:
         version: 0.5.1
       '@profullstack/footer':
         specifier: latest
-        version: 0.7.2(react@19.3.1)
+        version: 0.7.4(react@19.3.1)
       '@profullstack/form-guard':
         specifier: ^0.2.2
         version: 0.2.2
@@ -315,7 +321,7 @@ importers:
         version: 0.2.0
       '@profullstack/stack':
         specifier: ^0.5.0
-        version: 0.5.0(@supabase/ssr@0.12.7(@supabase/supabase-js@2.119.2))(next@16.4.6(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        version: 0.5.0(@supabase/ssr@0.12.7(@supabase/supabase-js@2.120.0))(next@16.4.6(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@profullstack/x402-gateway':
         specifier: ^0.20.0
         version: 0.20.0
@@ -327,10 +333,10 @@ importers:
         version: 13.3.3
       '@supabase/ssr':
         specifier: latest
-        version: 0.12.7(@supabase/supabase-js@2.119.2)
+        version: 0.12.7(@supabase/supabase-js@2.120.0)
       '@supabase/supabase-js':
         specifier: latest
-        version: 2.119.2
+        version: 2.120.0
       lightweight-charts:
         specifier: ^5.2.1
         version: 5.2.1
@@ -524,7 +530,7 @@ importers:
         version: link:../venue-types
       '@supabase/supabase-js':
         specifier: latest
-        version: 2.119.2
+        version: 2.120.0
     devDependencies:
       '@types/node':
         specifier: latest
@@ -712,13 +718,13 @@ importers:
         version: 4.2.2
       puppeteer:
         specifier: latest
-        version: 25.19.0
+        version: 26.0.0
       puppeteer-extra:
         specifier: latest
-        version: 3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0)
+        version: 3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0)
       puppeteer-extra-plugin-stealth:
         specifier: latest
-        version: 2.11.2(puppeteer-extra@3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0))
+        version: 2.11.2(puppeteer-extra@3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0))
     devDependencies:
       '@types/node':
         specifier: latest
@@ -893,7 +899,7 @@ importers:
         version: link:../core
       '@supabase/supabase-js':
         specifier: latest
-        version: 2.119.2
+        version: 2.120.0
     devDependencies:
       '@types/node':
         specifier: latest
@@ -1753,6 +1759,16 @@ packages:
     engines: {node: '>=22.13'}
     hasBin: true
 
+  '@profullstack/agentic-advisor-finance@0.1.1':
+    resolution: {integrity: sha512-x/FY9CFELufmS5iT7cUPFyd4Yl+XN8yHZx7CzGDiQI030sE0c3EXqITfMANOu1P7JMKtdE8vAgsUiYQo20sZHA==}
+    engines: {node: '>=18'}
+    hasBin: true
+
+  '@profullstack/ai-providers@0.3.3':
+    resolution: {integrity: sha512-8nams0QzinxZ6vcycOvQXp2h10pVRTj5dk6Z7sX2xY0RdWwwb1KO+7MhqJsW9WRyNNKOApt0lGd+N2FxO+f6MQ==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   '@profullstack/coinpay-onboard@0.5.1':
     resolution: {integrity: sha512-vuM/1vYvkXP2E/tBcTBZ8JY4K49qtSPPY1N9XRQvIlcy0Sezr+spOf6vYBkRPhasKcFqda44MRLgxPseG9Kvdg==}
     engines: {node: '>=20'}
@@ -1766,8 +1782,8 @@ packages:
   '@profullstack/emailer@1.0.3':
     resolution: {integrity: sha512-VyAtCcfnSI6LOwJvWogCr3ZNmEsaZw+iuWrqnosLsdcKsbRyCrCmXigMNZJZEjlgYlR+lK//PwNPG+xtCFvWAw==}
 
-  '@profullstack/footer@0.7.2':
-    resolution: {integrity: sha512-2Va4LEsVM7PJEGkiNaSn//Zbp3u/EP1jhJff0Q8WfhKZJieUxqXPZZGv0R3qQjy4qiFMNYQATuNXM4ZXNXsVpA==}
+  '@profullstack/footer@0.7.4':
+    resolution: {integrity: sha512-Ihyyt4xK+ScZoTxAvVOoCYW3JaM+3qStvx6vWy1QFyjc1KjpiLp7s7alpfOC55vv4Zjca6AOfryijdiYuLFRLg==}
     engines: {node: '>=18'}
     hasBin: true
     peerDependencies:
@@ -1871,8 +1887,8 @@ packages:
     resolution: {integrity: sha512-gdOAsrxwBw4REZJHSpFR8HnC5lmuqQJGDPV8SAqZX6CQTi4HY7ztwysGcd9dp70EDYugYcHERC5hIrFtAFi1dA==}
     engines: {node: '>=20.11'}
 
-  '@puppeteer/browsers@3.3.0':
-    resolution: {integrity: sha512-ZiOVHQ5KmsinwZJMwRc/a3xsGHbi9dRuAyf2gq4i9J5vRaI4r7SSIaJUniF1JVClG+qNoVdtBBWfL08N9Oib6g==}
+  '@puppeteer/browsers@3.3.1':
+    resolution: {integrity: sha512-uPUGYSnpCmCbCgY+eGXeneCDeLmNOjNxeyyXhxPyYRg/E6ZKQqsNDB+njfrtFqRuv3I/n/Gt1xNc+yeqatR3Xw==}
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -2047,16 +2063,16 @@ packages:
     resolution: {integrity: sha512-xWfPXyhS2KDSfAneMtI6p/tBnbdiz/5vaRKXEqUfzfC9WCniKr2Ds5o5G7RIGig0bom4z6wUY9zaV07WDVTfnQ==}
     engines: {node: '>=22.0.0'}
 
-  '@supabase/auth-js@2.119.2':
-    resolution: {integrity: sha512-zWi7pGT6XIMWG0Ja5Unvsv9ixwgLTq/pnWNzGVwVXlr/onraf3v4VwepCFSlxGrvNyKRmhn7O6e4CHF1TJg73Q==}
+  '@supabase/auth-js@2.120.0':
+    resolution: {integrity: sha512-gORJ9uYl2pmREaLi54wGWeFisPibvbYPEzMrzH1DKbdGBDiDRJ1Us0nVGkwCBQ9xt24ETD5TO+3tjKHaVNd2Gg==}
     engines: {node: '>=22.0.0'}
 
   '@supabase/functions-js@2.118.0':
     resolution: {integrity: sha512-4ofletPa/noKAU6KHeqsd3FztGzRPUEJRey1MKY0o+PIHaVePqRPShIXtl37gcVyIWaFM+zNg6r9zh0uUSFOSA==}
     engines: {node: '>=22.0.0'}
 
-  '@supabase/functions-js@2.119.2':
-    resolution: {integrity: sha512-0pmNQRKahGbezgUV2m02l7j4t0Wdl7KMNNMWGCMe76beA7e1IfTPihtNssqWWw1IjqMDi0axoqLiDPzcdbPuGw==}
+  '@supabase/functions-js@2.120.0':
+    resolution: {integrity: sha512-67++k8ZFik1Yg4101cuCJ0hrYKyFMZTjUaqrq+l2fFk1EEfeyiBkiTBeGjSEvJKp+3PtNsFT6YuXFIElHSRp+w==}
     engines: {node: '>=22.0.0'}
 
   '@supabase/phoenix@0.4.5':
@@ -2066,16 +2082,16 @@ packages:
     resolution: {integrity: sha512-JXy+37KPApHsyotaQACovv/Jy9E22rfiWLRuT+2UjoEAcAIelDFIrsF/FY47Dy19mO7lI0Tq+zDCX8oJ2Ozfiw==}
     engines: {node: '>=22.0.0'}
 
-  '@supabase/postgrest-js@2.119.2':
-    resolution: {integrity: sha512-Q5RIy5wD79jArQSID06JXqS9F+bKLcTr81Yz7hwk2qkMX4fWMru4HLvG3UvoY0FlQzjcjXqVba7+6GeaItq6UQ==}
+  '@supabase/postgrest-js@2.120.0':
+    resolution: {integrity: sha512-ApkAXcTuDEFqbOqHt0hjxvK/+bp7uUJ11xoDJeeoVpMmGy//O9+ubeFQIboo0aV8q32QU6IhChNB8g2WGVrMBw==}
     engines: {node: '>=22.0.0'}
 
   '@supabase/realtime-js@2.118.0':
     resolution: {integrity: sha512-pzCIEWjqD5/xqEZQerpt+q9rsgYkcrkgCJgf0W2ULqC4fYUeB/p9CFa3t9vn+IVh6dMN9r4ZCE262lZvUC+Bfw==}
     engines: {node: '>=22.0.0'}
 
-  '@supabase/realtime-js@2.119.2':
-    resolution: {integrity: sha512-1xHRbZ8RgKq8Qn50uNJMnBdkuzK35GQTo1hx2+bC3QvCxbzXnFkbmq2ZyT9xSjOCuLBfD5ve3ZKxJcbWefL3ow==}
+  '@supabase/realtime-js@2.120.0':
+    resolution: {integrity: sha512-7cR0pLGlc4hVNROTNeF0WidA+s/UgHKDqADY0fYdCif2rhQxkPmLYIwFnStkI+l9F4tbK+8LX0lsI671a/97Mw==}
     engines: {node: '>=22.0.0'}
 
   '@supabase/ssr@0.12.7':
@@ -2087,8 +2103,8 @@ packages:
     resolution: {integrity: sha512-5MNkKt2Moy7Jud/sPX7/28BwdDxZMCVHGJT00b8op3KRa9LKSjOAYU5IcfGWIstaasAqY8GkbA6oI3IRDgB1YQ==}
     engines: {node: '>=22.0.0'}
 
-  '@supabase/storage-js@2.119.2':
-    resolution: {integrity: sha512-dbzPuYKYc3/HGz+cRXAK45zR5FWMEH6lr2Is13ZOExhOBCM3F0iO96Z9VuhlLA64vPLeSQP24O/jesWg1QY6fw==}
+  '@supabase/storage-js@2.120.0':
+    resolution: {integrity: sha512-NzjmKCVs8WLrvxCoNM1ubIdxT1rOv3X9CtBp3u6/FhhFxJfbGEd56Z92LyfurBcGRv5avVgrnO4O8hS1tL7UNw==}
     engines: {node: '>=22.0.0'}
 
   '@supabase/supabase-js@2.118.0':
@@ -2100,8 +2116,8 @@ packages:
       '@opentelemetry/api':
         optional: true
 
-  '@supabase/supabase-js@2.119.2':
-    resolution: {integrity: sha512-4HvF4G2DwdqjmwPBpz9RHnXWfdK0wSkw4yBhxe64CdeF8gdxsTF9WZuHFuNWtQnHllq71ZDyAghr4Q8nC0m/NA==}
+  '@supabase/supabase-js@2.120.0':
+    resolution: {integrity: sha512-OYTEJXaNElU3rx1lyIIsaA2kiGGN0yKDCWRhoYfL528hHyHAjiHaQw8Hulte+xRTaUkYLOCs2USyaGiL9xgRlA==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       '@opentelemetry/api': '>=1.0.0'
@@ -3595,8 +3611,8 @@ packages:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
 
-  puppeteer-core@25.19.0:
-    resolution: {integrity: sha512-F4pw8kpSczJS3TCHBw7/qskDxv4cMj09oOv7BwhHGYOerxLF1Sk2t4tpWlLvy6Vx/mM6TuqkDj4j0j3PRN1FiA==}
+  puppeteer-core@26.0.0:
+    resolution: {integrity: sha512-GNnGKv4g7uXepoXMsQGt8ghgongs9MKF/lzN5RDlbpEY0IOY9G46NfHZmw1IcEUyB9ufeAZh+PZ6NdvJkHzvBQ==}
     engines: {node: '>=22.12.0'}
 
   puppeteer-extra-plugin-stealth@2.11.2:
@@ -3662,8 +3678,8 @@ packages:
       puppeteer-core:
         optional: true
 
-  puppeteer@25.19.0:
-    resolution: {integrity: sha512-38yJg6bAi6TOfQr/UTKllIVfm5zMWxBzURETCF3mzSylKQr9yUMyLz7YMl2yJCgfkJfhRl+j0qeKtm++X4J68w==}
+  puppeteer@26.0.0:
+    resolution: {integrity: sha512-68uLqSYpk1DZ2sSjmlrmnPIACEbyRYSyuKOhl0pCFXcR49wZ5YzaAHBdBnUMwOGj4JBQZcuzWg0+Xz9MLy5F0w==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -3972,8 +3988,8 @@ packages:
     resolution: {integrity: sha512-faYHw0anBbc/kWF3zFTEnxSFOAGUX9GFbOBthvDdLsIlEoWOFOtS0zgCiQYwIskL9iGXZL3kAXD8OoZ4GmMATA==}
     engines: {node: '>= 18'}
 
-  typed-query-selector@2.12.3:
-    resolution: {integrity: sha512-/dtuMZyutHLlrxWhhC1uib00ELUr2dZ8C9B8YzZYsJmeE3V56OxRblrSM2UaF142pcMtak7ehZ6+poWGeehNIg==}
+  typed-query-selector@2.12.4:
+    resolution: {integrity: sha512-lF6/OY655DSWZeuNovde8TZhju6QyC0Xtav57b07oZQ1EQvfSowA3+WfLEhvFJOc9sVfAtW5hie1lGIppOqbpQ==}
 
   typescript-eslint@8.74.0:
     resolution: {integrity: sha512-OsWQlsedt1ZpZXfZZMNK3m4SoQONFFcy4h/uRznsCeRfVuEic3gh4KGUs2pJJ5o0Jj0Jr7keUHQGN1Ns9aDw7Q==}
@@ -4825,6 +4841,10 @@ snapshots:
     transitivePeerDependencies:
       - react
 
+  '@profullstack/agentic-advisor-finance@0.1.1': {}
+
+  '@profullstack/ai-providers@0.3.3': {}
+
   '@profullstack/coinpay-onboard@0.5.1':
     dependencies:
       '@modelcontextprotocol/sdk': 1.32.2(zod@4.6.7)
@@ -4846,7 +4866,7 @@ snapshots:
 
   '@profullstack/emailer@1.0.3': {}
 
-  '@profullstack/footer@0.7.2(react@19.3.1)':
+  '@profullstack/footer@0.7.4(react@19.3.1)':
     optionalDependencies:
       react: 19.3.1
 
@@ -4885,13 +4905,13 @@ snapshots:
 
   '@profullstack/sealed-secrets@0.2.0': {}
 
-  '@profullstack/stack@0.5.0(@supabase/ssr@0.12.7(@supabase/supabase-js@2.119.2))(next@16.4.6(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
+  '@profullstack/stack@0.5.0(@supabase/ssr@0.12.7(@supabase/supabase-js@2.120.0))(next@16.4.6(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@profullstack/emailer': 1.0.3
       '@profullstack/form-guard': 0.1.1
       '@profullstack/referrals': 0.1.0(react@19.3.1)
     optionalDependencies:
-      '@supabase/ssr': 0.12.7(@supabase/supabase-js@2.119.2)
+      '@supabase/ssr': 0.12.7(@supabase/supabase-js@2.120.0)
       next: 16.4.6(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
 
@@ -4904,7 +4924,7 @@ snapshots:
     dependencies:
       '@profullstack/keys': 0.1.0
 
-  '@puppeteer/browsers@3.3.0':
+  '@puppeteer/browsers@3.3.1':
     dependencies:
       modern-tar: 0.8.6
       yargs: 18.2.0
@@ -5016,7 +5036,7 @@ snapshots:
     dependencies:
       tslib: 2.8.1
 
-  '@supabase/auth-js@2.119.2':
+  '@supabase/auth-js@2.120.0':
     dependencies:
       tslib: 2.8.1
 
@@ -5024,7 +5044,7 @@ snapshots:
     dependencies:
       tslib: 2.8.1
 
-  '@supabase/functions-js@2.119.2':
+  '@supabase/functions-js@2.120.0':
     dependencies:
       tslib: 2.8.1
 
@@ -5034,7 +5054,7 @@ snapshots:
     dependencies:
       tslib: 2.8.1
 
-  '@supabase/postgrest-js@2.119.2':
+  '@supabase/postgrest-js@2.120.0':
     dependencies:
       tslib: 2.8.1
 
@@ -5043,14 +5063,14 @@ snapshots:
       '@supabase/phoenix': 0.4.5
       tslib: 2.8.1
 
-  '@supabase/realtime-js@2.119.2':
+  '@supabase/realtime-js@2.120.0':
     dependencies:
       '@supabase/phoenix': 0.4.5
       tslib: 2.8.1
 
-  '@supabase/ssr@0.12.7(@supabase/supabase-js@2.119.2)':
+  '@supabase/ssr@0.12.7(@supabase/supabase-js@2.120.0)':
     dependencies:
-      '@supabase/supabase-js': 2.119.2
+      '@supabase/supabase-js': 2.120.0
       cookie: 1.1.1
 
   '@supabase/storage-js@2.118.0':
@@ -5058,7 +5078,7 @@ snapshots:
       iceberg-js: 0.8.1
       tslib: 2.8.1
 
-  '@supabase/storage-js@2.119.2':
+  '@supabase/storage-js@2.120.0':
     dependencies:
       iceberg-js: 0.8.1
       tslib: 2.8.1
@@ -5071,13 +5091,13 @@ snapshots:
       '@supabase/realtime-js': 2.118.0
       '@supabase/storage-js': 2.118.0
 
-  '@supabase/supabase-js@2.119.2':
+  '@supabase/supabase-js@2.120.0':
     dependencies:
-      '@supabase/auth-js': 2.119.2
-      '@supabase/functions-js': 2.119.2
-      '@supabase/postgrest-js': 2.119.2
-      '@supabase/realtime-js': 2.119.2
-      '@supabase/storage-js': 2.119.2
+      '@supabase/auth-js': 2.120.0
+      '@supabase/functions-js': 2.120.0
+      '@supabase/postgrest-js': 2.120.0
+      '@supabase/realtime-js': 2.120.0
+      '@supabase/storage-js': 2.120.0
 
   '@swc/helpers@0.5.23':
     dependencies:
@@ -6478,12 +6498,12 @@ snapshots:
 
   punycode@2.3.1: {}
 
-  puppeteer-core@25.19.0:
+  puppeteer-core@26.0.0:
     dependencies:
-      '@puppeteer/browsers': 3.3.0
+      '@puppeteer/browsers': 3.3.1
       chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1724436)
       devtools-protocol: 0.0.1724436
-      typed-query-selector: 2.12.3
+      typed-query-selector: 2.12.4
       webdriver-bidi-protocol: 1.0.2
       ws: 8.23.1
     transitivePeerDependencies:
@@ -6492,67 +6512,67 @@ snapshots:
       - utf-8-validate
       - yauzl
 
-  puppeteer-extra-plugin-stealth@2.11.2(puppeteer-extra@3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0)):
+  puppeteer-extra-plugin-stealth@2.11.2(puppeteer-extra@3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0)):
     dependencies:
       debug: 4.4.3
-      puppeteer-extra-plugin: 3.2.3(puppeteer-extra@3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0))
-      puppeteer-extra-plugin-user-preferences: 2.4.1(puppeteer-extra@3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0))
+      puppeteer-extra-plugin: 3.2.3(puppeteer-extra@3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0))
+      puppeteer-extra-plugin-user-preferences: 2.4.1(puppeteer-extra@3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0))
     optionalDependencies:
-      puppeteer-extra: 3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0)
+      puppeteer-extra: 3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra-plugin-user-data-dir@2.4.1(puppeteer-extra@3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0)):
+  puppeteer-extra-plugin-user-data-dir@2.4.1(puppeteer-extra@3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0)):
     dependencies:
       debug: 4.4.3
       fs-extra: 10.1.0
-      puppeteer-extra-plugin: 3.2.3(puppeteer-extra@3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0))
+      puppeteer-extra-plugin: 3.2.3(puppeteer-extra@3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0))
       rimraf: 3.0.2
     optionalDependencies:
-      puppeteer-extra: 3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0)
+      puppeteer-extra: 3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra-plugin-user-preferences@2.4.1(puppeteer-extra@3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0)):
+  puppeteer-extra-plugin-user-preferences@2.4.1(puppeteer-extra@3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0)):
     dependencies:
       debug: 4.4.3
       deepmerge: 4.3.1
-      puppeteer-extra-plugin: 3.2.3(puppeteer-extra@3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0))
-      puppeteer-extra-plugin-user-data-dir: 2.4.1(puppeteer-extra@3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0))
+      puppeteer-extra-plugin: 3.2.3(puppeteer-extra@3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0))
+      puppeteer-extra-plugin-user-data-dir: 2.4.1(puppeteer-extra@3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0))
     optionalDependencies:
-      puppeteer-extra: 3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0)
+      puppeteer-extra: 3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra-plugin@3.2.3(puppeteer-extra@3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0)):
+  puppeteer-extra-plugin@3.2.3(puppeteer-extra@3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0)):
     dependencies:
       '@types/debug': 4.1.13
       debug: 4.4.3
       merge-deep: 3.0.3
     optionalDependencies:
-      puppeteer-extra: 3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0)
+      puppeteer-extra: 3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra@3.3.6(puppeteer-core@25.19.0)(puppeteer@25.19.0):
+  puppeteer-extra@3.3.6(puppeteer-core@26.0.0)(puppeteer@26.0.0):
     dependencies:
       '@types/debug': 4.1.13
       debug: 4.4.3
       deepmerge: 4.3.1
     optionalDependencies:
-      puppeteer: 25.19.0
-      puppeteer-core: 25.19.0
+      puppeteer: 26.0.0
+      puppeteer-core: 26.0.0
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer@25.19.0:
+  puppeteer@26.0.0:
     dependencies:
-      '@puppeteer/browsers': 3.3.0
+      '@puppeteer/browsers': 3.3.1
       chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1724436)
       devtools-protocol: 0.0.1724436
       lilconfig: 3.1.5
-      puppeteer-core: 25.19.0
-      typed-query-selector: 2.12.3
+      puppeteer-core: 26.0.0
+      typed-query-selector: 2.12.4
     transitivePeerDependencies:
       - bufferutil
       - proxy-agent
@@ -6913,7 +6933,7 @@ snapshots:
       media-typer: 1.1.1
       mime-types: 3.0.2
 
-  typed-query-selector@2.12.3: {}
+  typed-query-selector@2.12.4: {}
 
   typescript-eslint@8.74.0(eslint@10.16.0(jiti@2.7.0))(typescript@7.0.2):
     dependencies:

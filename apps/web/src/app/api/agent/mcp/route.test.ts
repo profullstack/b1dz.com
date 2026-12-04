@@ -82,7 +82,7 @@ describe('MCP route (e2e)', () => {
     const res = await POST(rpc('tools/list') as never);
     const body = await res.json();
     const names = (body.result.tools as Array<{ name: string }>).map((t) => t.name).sort();
-    expect(names).toEqual(['broker_account', 'cancel_stock_order', 'get_budget', 'get_portfolio', 'get_quote', 'place_order', 'place_stock_order', 'pnl_summary', 'recent_alerts', 'recent_trades', 'research_analyst', 'research_card', 'research_catalog', 'research_search', 'trading_status', 'venue_balances', 'watchlist_edit', 'watchlist_get']);
+    expect(names).toEqual(['advisor_ask', 'advisor_commands', 'broker_account', 'cancel_stock_order', 'get_budget', 'get_portfolio', 'get_quote', 'place_order', 'place_stock_order', 'pnl_summary', 'recent_alerts', 'recent_trades', 'research_analyst', 'research_card', 'research_catalog', 'research_search', 'trading_status', 'venue_balances', 'watchlist_edit', 'watchlist_get']);
     for (const t of body.result.tools.filter((x: { name: string }) => x.name.startsWith('research_'))) {
       expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     }

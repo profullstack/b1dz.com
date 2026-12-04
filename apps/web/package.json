@@ -1,6 +1,6 @@
 {
   "name": "@b1dz/web",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -23,6 +23,8 @@
     "@b1dz/storage-json": "workspace:*",
     "@b1dz/storage-supabase": "workspace:*",
     "@profullstack/affiliates": "0.3.0",
+    "@profullstack/agentic-advisor-finance": "^0.1.1",
+    "@profullstack/ai-providers": "^0.3.3",
     "@profullstack/coinpay": "^0.25.0",
     "@profullstack/coinpay-onboard": "0.5.1",
     "@profullstack/footer": "latest",

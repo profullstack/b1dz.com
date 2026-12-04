@@ -12,7 +12,9 @@ describe('plugin catalog', () => {
     const strategies = listCatalog('strategy');
     expect(connectors.every((e) => e.manifest.kind === 'connector')).toBe(true);
     expect(strategies.every((e) => e.manifest.kind === 'strategy')).toBe(true);
-    expect(connectors.length + strategies.length).toBe(PLUGIN_CATALOG.length);
+    const modules = listCatalog('module');
+    expect(modules.every((e) => e.manifest.kind === 'module')).toBe(true);
+    expect(connectors.length + strategies.length + modules.length).toBe(PLUGIN_CATALOG.length);
   });
 
   it('has unique plugin ids', () => {
@@ -25,7 +27,7 @@ describe('plugin catalog', () => {
       expect(manifest.id).toMatch(/^[a-z0-9-]+$/);
       expect(manifest.name.length).toBeGreaterThan(0);
       expect(manifest.version).toMatch(/^\d+\.\d+\.\d+/);
-      expect(['connector', 'strategy']).toContain(manifest.kind);
+      expect(['connector', 'strategy', 'module']).toContain(manifest.kind);
       expect(manifest.capabilities.length).toBeGreaterThan(0);
     }
   });
@@ -36,6 +38,14 @@ describe('plugin catalog', () => {
     for (const entry of PLUGIN_CATALOG) {
       expect(validStatuses.has(entry.status)).toBe(true);
       expect(validPricing.has(entry.pricing.model)).toBe(true);
+    }
+  });
+
+  it('every subscription has a positive monthly price', () => {
+    const paid = PLUGIN_CATALOG.filter((e) => e.pricing.model === 'subscription');
+    expect(paid.map((e) => e.manifest.id)).toContain('agentic-advisor-finance');
+    for (const e of paid) {
+      expect(e.pricing.model === 'subscription' && e.pricing.usdPerMonth).toBeGreaterThan(0);
     }
   });
 

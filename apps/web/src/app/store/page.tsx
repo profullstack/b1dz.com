@@ -20,13 +20,19 @@ import {
 
 export const metadata: Metadata = {
   title: 'b1dz Store — Plugin Marketplace',
-  description: 'Browse and install DEX connectors and trading strategies for b1dz. Signals-only execution — authors never touch your keys.',
+  description: 'Browse and install DEX connectors, trading strategies and advisors for b1dz. Signals-only execution — authors never touch your keys.',
 };
 export const dynamic = 'force-dynamic';
 
 const kindLabels: Record<string, string> = {
   connector: 'DEX Connector',
   strategy: 'Strategy',
+  module: 'Advisor',
+};
+
+/** Where an installed module opens. Connectors and strategies run in the daemon and have no page. */
+const moduleHref: Record<string, string> = {
+  'agentic-advisor-finance': '/advisor',
 };
 
 const statusStyles: Record<CatalogEntry['status'], string> = {
@@ -98,6 +104,7 @@ export default async function StorePage() {
   const connectors = PLUGIN_CATALOG.filter((e) => e.manifest.kind === 'connector' && !e.manifest.capabilities.includes('asset:equity'));
   const equityConnectors = PLUGIN_CATALOG.filter((e) => e.manifest.kind === 'connector' && e.manifest.capabilities.includes('asset:equity'));
   const strategies = PLUGIN_CATALOG.filter((e) => e.manifest.kind === 'strategy');
+  const advisors = PLUGIN_CATALOG.filter((e) => e.manifest.kind === 'module');
 
   return (
     <main className="min-h-screen bg-zinc-950 text-zinc-100">
@@ -138,6 +145,15 @@ export default async function StorePage() {
             Operator note: Coinpay not configured — paid plugin purchases disabled until env vars land.
           </div>
         )}
+      </section>
+
+      <section id="advisors" className="max-w-6xl mx-auto px-6 py-10">
+        <SectionHeader title="Advisors" count={advisors.length} />
+        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-6">
+          {advisors.map((e) => (
+            <PluginCard key={e.manifest.id} entry={e} loggedIn={!!user} installed={installed.get(e.manifest.id) ?? null} coinpayConfigured={cpOk} />
+          ))}
+        </div>
       </section>
 
       <section className="max-w-6xl mx-auto px-6 py-10">
@@ -236,6 +252,11 @@ function PluginCard({ entry, loggedIn, installed, coinpayConfigured: cpOk, backt
       {tagline && <p className="text-sm text-zinc-300 mb-2">{tagline}</p>}
       {manifest.description && <p className="text-sm text-zinc-400 leading-relaxed mb-4">{manifest.description}</p>}
       {backtest && <BacktestSummary backtest={backtest} />}
+      {moduleHref[manifest.id] && (
+        <Link href={moduleHref[manifest.id]} className="mb-4 text-sm text-orange-400 hover:text-orange-300">
+          Open {manifest.name} →
+        </Link>
+      )}
       <div className="mt-auto flex items-center justify-between pt-3 border-t border-zinc-800 gap-3">
         <div className="flex flex-wrap gap-1.5">
           {manifest.capabilities.slice(0, 3).map((c) => (

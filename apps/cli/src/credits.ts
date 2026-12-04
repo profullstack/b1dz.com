@@ -4,6 +4,7 @@
  * `b1dz invites create [note]`    create an invite (the link is printed once)
  * `b1dz pro`                      plan, analyst allowance, prices
  * `b1dz analyst <question>`       ask the AI analyst
+ * `b1dz advisor [command]`        Agentic Advisor: Finance (paid plugin): list or run a command
  *
  * Calls the hosted API with the stored session (see auth.ts).
  */
@@ -102,4 +103,45 @@ export async function analyst(args: string[]) {
   console.log(r.body.answer);
   const src = (r.body.sources ?? []) as Array<{ title: string; source: string; asOf?: string }>;
   if (src.length) console.log(`\nFrom: ${src.map((x) => `${x.title} (${x.source}${x.asOf ? `, ${x.asOf}` : ''})`).join('; ')}`);
+}
+
+/** stdin when something is piped in (a CSV), else nothing. */
+async function pipedInput(): Promise<string> {
+  if (process.stdin.isTTY) return '';
+  const chunks: Buffer[] = [];
+  for await (const c of process.stdin) chunks.push(Buffer.from(c));
+  return Buffer.concat(chunks).toString('utf8').trim();
+}
+
+/**
+ * `b1dz advisor`                          the commands and whether the plugin is active
+ * `b1dz advisor "/runway cash 120000"`    run one (a line with no slash command is /analyze)
+ * `b1dz advisor "/spend" < bank.csv`      figures from a file
+ * `--account` adds your b1dz trading P&L, balances and recent trades.
+ */
+export async function advisor(args: string[]) {
+  const includeAccount = args.includes('--account');
+  const line = args.filter((a) => a !== '--account').join(' ').trim();
+  if (!line || line === 'list' || line === 'help') {
+    const r = await call('/api/advisor/finance');
+    if (!r.ok) {
+      console.error(`✗ ${r.body.error ?? `could not read the advisor (${r.status})`}`);
+      process.exit(1);
+    }
+    console.log('Agentic Advisor: Finance (paid plugin, b1dz.com/store)');
+    const access = r.body.access ?? {};
+    console.log(access.ok ? `Active${access.paidUntil ? ` until ${String(access.paidUntil).slice(0, 10)}` : ''}${r.body.allowance ? `, ${r.body.allowance.todayQueries}/${r.body.allowance.dailyQueries} answers today` : ''}` : 'Not active: buy it at https://b1dz.com/store#advisors');
+    console.log('');
+    for (const c of (r.body.commands ?? []) as Array<{ usage: string; description: string }>) console.log(`  ${c.usage.padEnd(34)} ${c.description}`);
+    console.log('\nusage: b1dz advisor "/runway cash 120000, burn 15000 a month" [--account] [< figures.csv]');
+    return;
+  }
+  const data = await pipedInput();
+  const r = await call('/api/advisor/finance', { method: 'POST', body: JSON.stringify({ command: line, data: data || undefined, includeAccount }) });
+  if (!r.ok) {
+    console.error(`✗ ${r.body.error ?? `the advisor failed (${r.status})`}`);
+    if (r.status === 402) console.error('  https://b1dz.com/store#advisors');
+    process.exit(1);
+  }
+  console.log(r.body.answer);
 }

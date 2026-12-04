@@ -535,6 +535,25 @@ export const PLUGIN_CATALOG: CatalogEntry[] = [
       capabilities: ['asset:equity', 'venue:webull', 'broker:webull', 'market:us', 'feature:paper'],
     },
   },
+
+  // ── Advisors (paid modules) ──────────────────────────────────────────────
+  // kind:'module' — neither a venue nor a strategy; the web app runs it
+  // (apps/web/src/lib/advisor.ts) and gates it on a paid, unexpired install.
+  {
+    status: 'ready',
+    pricing: { model: 'subscription', usdPerMonth: 15 },
+    tagline: 'Cash flow, runway, P&L, spend and forecast answers from your own figures.',
+    config_notes: 'Nothing to configure. Open /advisor, or use `b1dz advisor`, the advisor_ask MCP tool or POST /api/advisor/finance.',
+    manifest: {
+      id: 'agentic-advisor-finance',
+      kind: 'module',
+      version: '0.1.1',
+      name: 'Agentic Advisor: Finance',
+      author: 'Profullstack',
+      description: 'Six finance commands (/analyze, /cashflow, /runway, /pnl, /spend, /forecast) that work from the figures or CSV you paste and, if you choose, your b1dz trading P&L, balances and recent trades. Each answer validates the data, shows its arithmetic and runs on open models on the c0mpute network. Analysis, not financial, tax or legal advice.',
+      capabilities: ['advisor:finance', 'data:csv', 'data:b1dz-account', 'runs-on:c0mpute', 'surface:web', 'surface:cli', 'surface:mcp', 'surface:api'],
+    },
+  },
 ];
 
 export function listCatalog(kind?: PluginManifest['kind']): CatalogEntry[] {
