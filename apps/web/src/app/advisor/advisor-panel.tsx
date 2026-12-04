@@ -23,6 +23,7 @@ interface Answer {
   provider: string;
   model: string;
   usedAccount: boolean;
+  marketSymbol?: string | null;
   allowance: Allowance;
 }
 
@@ -83,7 +84,7 @@ export function AdvisorPanel({ commands, active, signedIn, allowance }: { comman
         onChange={(e) => setLine(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') void ask(); }}
         maxLength={4000}
-        placeholder="/runway cash 120000, burn 15000 a month"
+        placeholder="/runway cash 120000, burn 15000 a month   or   /analyze how is NVDA valued?"
         className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-orange-500 focus:outline-none"
       />
 
@@ -126,7 +127,7 @@ export function AdvisorPanel({ commands, active, signedIn, allowance }: { comman
         <div className="mt-5">
           <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg border border-zinc-800 bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-200">{res.answer}</pre>
           <p className="mt-2 text-[11px] text-zinc-600">
-            /{res.command} · {res.provider} · {res.model}{res.usedAccount ? ' · with your b1dz account snapshot' : ''}
+            /{res.command} · {res.provider} · {res.model}{res.marketSymbol ? ` · with b1dz market data for ${res.marketSymbol}` : ''}{res.usedAccount ? ' · with your b1dz account snapshot' : ''}
           </p>
         </div>
       )}
