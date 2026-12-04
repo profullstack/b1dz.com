@@ -37,6 +37,27 @@ The web terminal has a right-hand panel (press `w`) with a watchlist, your
 broker account and an order ticket. The CLI has the same account features as
 `b1dz trade`.
 
+### Ticker cards
+
+Every ticker shown in the web apps is highlighted: in terminal tables, the
+watchlist, your positions and orders, the AI analyst's answers, and the pairs
+on the console and dashboard. Hover one (tap it on a phone, or press the down
+arrow with it focused) and a card fades in with:
+
+- **chart**: one year of daily closes with the last close, the one-year
+  return, and the period high and low. Move across it for any day's close.
+- **news**: the latest headlines for the symbol, linking to the publisher.
+- **order**: the same order ticket as the watchlist panel, with what you hold
+  and your orders in that symbol (open ones can be canceled there). The buy
+  and sell buttons at the top of the card open this tab with the side chosen.
+
+Orders from a card follow every rule below: your own broker, review before
+sending, paper or live labelled on each step. Crypto pairs get the chart and
+news; they are traded by your strategies, not by the manual ticket. The card
+reads the `equities.price-history` and `equities.news` cards (or
+`crypto.news-search` for a pair) and keeps each answer for five minutes.
+Press Esc, or click elsewhere, to close a card you have clicked into.
+
 ### Watchlist
 
 | Where | Saved | How |

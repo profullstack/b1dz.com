@@ -16,7 +16,9 @@
 import Link from 'next/link';
 import { BrokerLinks } from '@/components/broker-links';
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import { DEFAULT_TERMINAL_WATCHLIST, describeOrder, editWatchlist, estimateOrderUsd, isOrderSymbol, normalizeWatchSymbol, parseManualOrder, parseWatchlist } from '@b1dz/core/terminal';
+import { Ticker } from '@/components/ticker/ticker';
+import { ORDERS_CHANGED, OrderTicket, api, cancelOrder, fetchAccount, usd, type Account } from '@/components/ticker/order-ticket';
+import { DEFAULT_TERMINAL_WATCHLIST, editWatchlist, isOrderSymbol, normalizeWatchSymbol, parseWatchlist } from '@b1dz/core/terminal';
 import { formatValue } from '@b1dz/research/format';
 import { cardUrl, chunk, watchQuotes, type WatchQuote } from './logic';
 
@@ -27,80 +29,8 @@ export interface WatchPanelHandle {
   trade(symbol: string, side: 'buy' | 'sell'): void;
 }
 
-interface BrokerInfo {
-  id: string;
-  label: string;
-  paper: boolean;
-  fractional: boolean;
-}
-interface Position {
-  symbol: string;
-  qty: number;
-  avgEntry: number;
-  marketValue: number;
-}
-interface Order {
-  orderId: string;
-  symbol: string;
-  side: 'buy' | 'sell';
-  type: string;
-  qty: number;
-  filledQty: number;
-  limitPrice?: number;
-  fillPrice?: number;
-  status: string;
-  open: boolean;
-}
-interface Account {
-  brokers: BrokerInfo[];
-  broker?: string;
-  label?: string;
-  paper?: boolean;
-  fractional?: boolean;
-  maxOrderUsd?: number | null;
-  buyingPowerUsd?: number;
-  positions?: Position[];
-  orders?: Order[];
-  session?: string | null;
-  ordersSupported?: boolean;
-  error?: string;
-  locked?: boolean;
-}
-interface OrderResult {
-  ok: boolean;
-  message: string;
-  orderId?: string;
-  status?: string;
-  needsConfirm?: { id: string; url?: string };
-}
-interface Ticket {
-  symbol: string;
-  side: 'buy' | 'sell';
-  sizeBy: 'shares' | 'usd';
-  size: string;
-  type: 'market' | 'limit';
-  limit: string;
-  tif: 'day' | 'gtc';
-  ext: boolean;
-  step: 'edit' | 'review' | 'sending' | 'done';
-  liveAck: boolean;
-  error?: string;
-  result?: OrderResult;
-}
-
-const usd = (v: number | null | undefined) => (v == null ? '' : formatValue(v, 'usd', 2));
 const tone = (v: number | null | undefined) => (!v ? 'text-zinc-400' : v > 0 ? 'text-emerald-400' : 'text-red-400');
 const SESSION: Record<string, string> = { open: 'market open', pre: 'pre-market', post: 'after hours', closed: 'market closed' };
-
-async function api<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: T & { error?: string } }> {
-  try {
-    const res = await fetch(url, { credentials: 'same-origin', ...init, headers: { accept: 'application/json', ...(init?.body ? { 'content-type': 'application/json' } : {}) } });
-    const body = (await res.json().catch(() => ({}))) as T & { error?: string };
-    return { ok: res.ok, status: res.status, body };
-  } catch (e) {
-    return { ok: false, status: 0, body: { error: (e as Error).message || 'network error' } as T & { error?: string } };
-  }
-}
 
 export function WatchPanel(props: {
   ref?: Ref<WatchPanelHandle>;
@@ -120,7 +50,8 @@ export function WatchPanel(props: {
   const [account, setAccount] = useState<Account | null>(null);
   const [accountBusy, setAccountBusy] = useState(false);
   const [brokerPick, setBrokerPick] = useState<string | undefined>(undefined);
-  const [ticket, setTicket] = useState<Ticket | null>(null);
+  const [ticket, setTicket] = useState<{ symbol: string; side: 'buy' | 'sell'; qty?: number; key: number } | null>(null);
+  const sending = useRef(false);
   const listRef = useRef<string[]>([]);
   listRef.current = list;
 
@@ -217,11 +148,9 @@ export function WatchPanel(props: {
     async (broker?: string) => {
       if (!signedIn) return;
       setAccountBusy(true);
-      const r = await api<Account>(`/api/terminal/broker${broker ? `?broker=${encodeURIComponent(broker)}` : ''}`);
+      const next = await fetchAccount(broker);
       setAccountBusy(false);
-      if (r.status === 423) setAccount({ brokers: [], locked: true, error: r.body.error });
-      else if (r.ok || Array.isArray(r.body.brokers)) setAccount({ ...r.body, brokers: r.body.brokers ?? [] });
-      else setAccount({ brokers: [], error: r.body.error ?? `HTTP ${r.status}` });
+      setAccount(next);
     },
     [signedIn],
   );
@@ -231,7 +160,13 @@ export function WatchPanel(props: {
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void loadAccount(brokerPick);
     }, 60_000);
-    return () => window.clearInterval(timer);
+    // An order placed or canceled anywhere (this panel, a ticker card) reloads the account.
+    const changed = () => void loadAccount(brokerPick);
+    window.addEventListener(ORDERS_CHANGED, changed);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener(ORDERS_CHANGED, changed);
+    };
   }, [open, signedIn, brokerPick, loadAccount]);
 
   const pickBroker = (id: string) => {
@@ -241,8 +176,8 @@ export function WatchPanel(props: {
 
   // ---- ticket ---------------------------------------------------------------
   const openTicket = useCallback((symbol: string, side: 'buy' | 'sell', qty?: number) => {
-    const s = symbol.trim().toUpperCase();
-    setTicket({ symbol: s, side, sizeBy: 'shares', size: qty ? String(qty) : '', type: 'market', limit: '', tif: 'day', ext: false, step: 'edit', liveAck: false });
+    sending.current = false;
+    setTicket((cur) => ({ symbol: symbol.trim().toUpperCase(), side, qty, key: (cur?.key ?? 0) + 1 }));
   }, []);
 
   useImperativeHandle(props.ref, () => ({ add, trade: openTicket }), [add, openTicket]);
@@ -251,59 +186,8 @@ export function WatchPanel(props: {
   const ready = !!account?.broker && !account.error;
   const held = useMemo(() => new Map((account?.positions ?? []).map((p) => [p.symbol.toUpperCase(), p.qty])), [account]);
 
-  const ticketOrder = useMemo(() => {
-    if (!ticket) return null;
-    return parseManualOrder({
-      symbol: ticket.symbol,
-      side: ticket.side,
-      type: ticket.type,
-      tif: ticket.tif,
-      ...(ticket.sizeBy === 'usd' ? { notionalUsd: ticket.size } : { qty: ticket.size }),
-      ...(ticket.type === 'limit' ? { limitPrice: ticket.limit } : {}),
-      ...(ticket.ext ? { extendedHours: true } : {}),
-    });
-  }, [ticket]);
-
-  const review = () => {
-    if (!ticket || !ticketOrder) return;
-    if (!ticketOrder.ok) return setTicket({ ...ticket, error: ticketOrder.error });
-    const o = ticketOrder.order;
-    if (account?.fractional === false && o.qty != null && !Number.isInteger(o.qty)) return setTicket({ ...ticket, error: `${account.label} takes whole shares only` });
-    if (o.side === 'sell' && o.qty != null && o.qty > (held.get(o.symbol) ?? 0)) {
-      return setTicket({ ...ticket, error: `You hold ${held.get(o.symbol) ?? 0} ${o.symbol}. Short selling is not available here.` });
-    }
-    setTicket({ ...ticket, step: 'review', error: undefined });
-  };
-
-  const finish = (t: Ticket, r: { ok: boolean; status: number; body: { result?: OrderResult; error?: string; locked?: boolean } }) => {
-    const result = r.body.result;
-    if (result?.needsConfirm) return setTicket({ ...t, step: 'review', result, error: undefined });
-    if (r.ok && result?.ok) {
-      setTicket({ ...t, step: 'done', result, error: undefined });
-      flash(`${t.side} ${t.symbol}: ${result.status ?? 'sent'}`);
-    } else setTicket({ ...t, step: 'edit', result: undefined, error: r.body.error ?? result?.message ?? `HTTP ${r.status}` });
-    void loadAccount(brokerPick);
-  };
-
-  const place = async () => {
-    if (!ticket || !ticketOrder?.ok) return;
-    const t: Ticket = { ...ticket, step: 'sending', error: undefined };
-    setTicket(t);
-    finish(t, await api('/api/terminal/orders', { method: 'POST', body: JSON.stringify({ ...ticketOrder.order, broker: account?.broker }) }));
-  };
-
-  const confirm = async () => {
-    const id = ticket?.result?.needsConfirm?.id;
-    if (!ticket || !id) return;
-    const t: Ticket = { ...ticket, step: 'sending', error: undefined };
-    setTicket(t);
-    finish({ ...t, result: undefined }, await api('/api/terminal/orders/confirm', { method: 'POST', body: JSON.stringify({ confirmId: id, broker: account?.broker }) }));
-  };
-
   const cancel = async (orderId: string) => {
-    const r = await api('/api/terminal/orders/cancel', { method: 'POST', body: JSON.stringify({ orderId, broker: account?.broker }) });
-    flash(r.ok ? 'order canceled' : `cancel failed: ${r.body.error ?? `HTTP ${r.status}`}`);
-    void loadAccount(brokerPick);
+    flash((await cancelOrder(orderId, account?.broker)).message);
   };
 
   if (!open) return null;
@@ -312,7 +196,6 @@ export function WatchPanel(props: {
   const openOrders = (account?.orders ?? []).filter((o) => o.open);
   const doneOrders = (account?.orders ?? []).filter((o) => !o.open).slice(0, 6);
   const lastOf = (s: string) => quotes[s]?.last ?? null;
-  const est = ticketOrder?.ok ? estimateOrderUsd(ticketOrder.order, lastOf(ticketOrder.order.symbol) ?? 0) : 0;
 
   return (
     <aside aria-label="Watchlist and trading" className="absolute inset-0 z-30 flex w-full shrink-0 flex-col overflow-y-auto border-l border-zinc-800 bg-zinc-950 md:static md:z-auto md:w-80">
@@ -361,9 +244,7 @@ export function WatchPanel(props: {
             return (
               <tr key={s} className="border-b border-zinc-900 hover:bg-zinc-900/60">
                 <th scope="row" className="py-[3px] pl-3 pr-1 text-left font-normal">
-                  <button type="button" onClick={() => props.onOpenSymbol(s)} className="text-cyan-300 hover:underline" title={`Open ${s}`}>
-                    {s}
-                  </button>
+                  <Ticker symbol={s} onClick={() => props.onOpenSymbol(s)} />
                 </th>
                 <td className="px-1 text-right tabular-nums text-zinc-200">{q?.last != null ? formatValue(q.last, 'num', 2) : ''}</td>
                 <td className={`px-1 text-right tabular-nums ${tone(q?.day)}`}>{q?.day != null ? formatValue(q.day, 'signedPct', 2) : ''}</td>
@@ -468,9 +349,7 @@ export function WatchPanel(props: {
                       {(account!.positions ?? []).map((p) => (
                         <tr key={p.symbol} className="border-b border-zinc-900">
                           <th scope="row" className="py-[2px] text-left font-normal">
-                            <button type="button" onClick={() => props.onOpenSymbol(p.symbol)} className="text-cyan-300 hover:underline">
-                              {p.symbol}
-                            </button>
+                            <Ticker symbol={p.symbol} onClick={() => props.onOpenSymbol(p.symbol)} />
                           </th>
                           <td className="px-1 text-right tabular-nums text-zinc-200">{formatValue(p.qty, 'num', Number.isInteger(p.qty) ? 0 : 4)}</td>
                           <td className="px-1 text-right tabular-nums text-zinc-400">{p.marketValue ? usd(p.marketValue) : `@ ${formatValue(p.avgEntry, 'num', 2)}`}</td>
@@ -496,7 +375,7 @@ export function WatchPanel(props: {
                         <li key={o.orderId} className="flex items-baseline gap-1">
                           <span className={o.side === 'buy' ? 'text-emerald-400' : 'text-red-400'}>{o.side}</span>
                           <span className="tabular-nums text-zinc-200">
-                            {o.qty || ''} {o.symbol}
+                            {o.qty || ''} <Ticker symbol={o.symbol} />
                           </span>
                           <span className="truncate text-zinc-500">
                             {o.type === 'limit' && o.limitPrice ? `limit ${formatValue(o.limitPrice, 'num', 2)}` : o.type}
@@ -521,209 +400,23 @@ export function WatchPanel(props: {
       )}
 
       {ticket && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => ticket.step !== 'sending' && setTicket(null)}>
-          <div role="dialog" aria-label={`Order ticket for ${ticket.symbol}`} className="w-full max-w-sm rounded border border-amber-400/60 bg-zinc-950 p-4 text-[13px]" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-3 flex items-center gap-2">
-              <span className="font-semibold text-amber-300">
-                {ticket.side === 'buy' ? 'Buy' : 'Sell'} {ticket.symbol}
-              </span>
-              {account?.broker && <span className={`rounded px-1.5 text-[11px] font-semibold ${live ? 'bg-red-500 text-white' : 'bg-zinc-700 text-zinc-200'}`}>{live ? 'LIVE' : 'PAPER'}</span>}
-              <span className="ml-auto text-xs text-zinc-500">{account?.label ?? ''}</span>
-            </div>
-
-            {!ready && (
-              <p className="mb-3 text-amber-200">
-                {account?.locked ? (
-                  <>
-                    Trading is locked.{' '}
-                    <Link href="/settings" className="underline">
-                      Unlock it in Settings
-                    </Link>
-                    .
-                  </>
-                ) : account?.error ? (
-                  account.error
-                ) : account && !account.brokers.length ? (
-                  <>
-                    No broker linked.{' '}
-                    <Link href="/settings?tab=plugins" className="underline">
-                      Add Alpaca or moomoo in Settings
-                    </Link>
-                    .
-                  </>
-                ) : (
-                  'Loading your account…'
-                )}
-              </p>
-            )}
-
-            {ticket.step === 'edit' && (
-              <form
-                className="space-y-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  review();
-                }}
-              >
-                <div className="flex gap-1">
-                  {(['buy', 'sell'] as const).map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      aria-pressed={ticket.side === s}
-                      onClick={() => setTicket({ ...ticket, side: s, error: undefined })}
-                      className={`flex-1 rounded px-2 py-1 ${ticket.side === s ? (s === 'buy' ? 'bg-emerald-500 text-zinc-950' : 'bg-red-500 text-white') : 'border border-zinc-700 text-zinc-400'}`}
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-end gap-2">
-                  <label className="flex-1 text-xs text-zinc-500">
-                    {ticket.sizeBy === 'usd' ? 'Dollars' : 'Shares'}
-                    <input
-                      autoFocus
-                      inputMode="decimal"
-                      value={ticket.size}
-                      onChange={(e) => setTicket({ ...ticket, size: e.target.value, error: undefined })}
-                      className="mt-0.5 block w-full rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100 focus:border-amber-400 focus:outline-none"
-                    />
-                  </label>
-                  {account?.fractional && ticket.type === 'market' && (
-                    <button
-                      type="button"
-                      onClick={() => setTicket({ ...ticket, sizeBy: ticket.sizeBy === 'usd' ? 'shares' : 'usd', size: '', error: undefined })}
-                      className="rounded border border-zinc-700 px-2 py-1 text-xs text-zinc-400 hover:text-zinc-100"
-                    >
-                      by {ticket.sizeBy === 'usd' ? 'shares' : 'dollars'}
-                    </button>
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  <label className="flex-1 text-xs text-zinc-500">
-                    Type
-                    <select
-                      value={ticket.type}
-                      onChange={(e) => {
-                        const type = e.target.value as 'market' | 'limit';
-                        setTicket({ ...ticket, type, sizeBy: type === 'limit' ? 'shares' : ticket.sizeBy, ext: type === 'limit' ? ticket.ext : false, error: undefined });
-                      }}
-                      className="mt-0.5 block w-full rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100"
-                    >
-                      <option value="market">market</option>
-                      <option value="limit">limit</option>
-                    </select>
-                  </label>
-                  {ticket.type === 'limit' && (
-                    <label className="flex-1 text-xs text-zinc-500">
-                      Limit price
-                      <input
-                        inputMode="decimal"
-                        value={ticket.limit}
-                        placeholder={lastOf(ticket.symbol) != null ? String(lastOf(ticket.symbol)) : ''}
-                        onChange={(e) => setTicket({ ...ticket, limit: e.target.value, error: undefined })}
-                        className="mt-0.5 block w-full rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100 focus:border-amber-400 focus:outline-none"
-                      />
-                    </label>
-                  )}
-                  <label className="text-xs text-zinc-500">
-                    Good for
-                    <select value={ticket.tif} onChange={(e) => setTicket({ ...ticket, tif: e.target.value as 'day' | 'gtc' })} className="mt-0.5 block rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100">
-                      <option value="day">day</option>
-                      <option value="gtc">until canceled</option>
-                    </select>
-                  </label>
-                </div>
-                {ticket.type === 'limit' && (
-                  <label className="flex items-center gap-2 text-xs text-zinc-400">
-                    <input type="checkbox" checked={ticket.ext} onChange={(e) => setTicket({ ...ticket, ext: e.target.checked })} />
-                    Allow pre-market and after-hours fills
-                  </label>
-                )}
-                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-                  <dt className="text-zinc-500">Last close</dt>
-                  <dd className="text-right tabular-nums text-zinc-300">{lastOf(ticket.symbol) != null ? formatValue(lastOf(ticket.symbol), 'num', 2) : 'not on your watchlist'}</dd>
-                  <dt className="text-zinc-500">You hold</dt>
-                  <dd className="text-right tabular-nums text-zinc-300">{held.get(ticket.symbol) ?? 0}</dd>
-                  <dt className="text-zinc-500">Buying power</dt>
-                  <dd className="text-right tabular-nums text-zinc-300">{usd(account?.buyingPowerUsd)}</dd>
-                  {est > 0 && (
-                    <>
-                      <dt className="text-zinc-500">About</dt>
-                      <dd className="text-right tabular-nums text-zinc-300">{usd(est)}</dd>
-                    </>
-                  )}
-                </dl>
-                {ticket.error && <p className="text-xs text-red-400">{ticket.error}</p>}
-                <div className="flex justify-end gap-2 pt-1">
-                  <button type="button" onClick={() => setTicket(null)} className="rounded border border-zinc-700 px-3 py-1 text-zinc-400 hover:text-zinc-100">
-                    cancel
-                  </button>
-                  <button type="submit" disabled={!ready} className="rounded bg-amber-400 px-3 py-1 font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-40">
-                    review
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {(ticket.step === 'review' || ticket.step === 'sending') && ticketOrder?.ok && (
-              <div className="space-y-2">
-                <p className="text-zinc-100">{describeOrder(ticketOrder.order)}</p>
-                <p className="text-xs text-zinc-500">
-                  {account?.label} · {live ? 'real money' : 'paper account, no real money'}
-                  {est > 0 ? ` · about ${usd(est)}` : ''}
-                  {ticketOrder.order.type === 'market' ? ' · a market order fills at the next available price' : ''}
-                </p>
-                {ticket.result?.needsConfirm && (
-                  <div className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-200">
-                    <div className="font-semibold">{account?.label} asks you to confirm:</div>
-                    <div>{ticket.result.message}</div>
-                    {ticket.result.needsConfirm.url && (
-                      <a href={ticket.result.needsConfirm.url} target="_blank" rel="noopener noreferrer" className="underline">
-                        Open at {account?.label} ↗
-                      </a>
-                    )}
-                  </div>
-                )}
-                {live && !ticket.result?.needsConfirm && (
-                  <label className="flex items-start gap-2 text-xs text-red-300">
-                    <input type="checkbox" className="mt-0.5" checked={ticket.liveAck} onChange={(e) => setTicket({ ...ticket, liveAck: e.target.checked })} />
-                    This is a real order with real money on my {account?.label} account.
-                  </label>
-                )}
-                <div className="flex justify-end gap-2 pt-1">
-                  <button type="button" disabled={ticket.step === 'sending'} onClick={() => setTicket({ ...ticket, step: 'edit', result: undefined })} className="rounded border border-zinc-700 px-3 py-1 text-zinc-400 hover:text-zinc-100 disabled:opacity-40">
-                    back
-                  </button>
-                  {ticket.result?.needsConfirm ? (
-                    <button type="button" disabled={ticket.step === 'sending'} onClick={() => void confirm()} className="rounded bg-amber-400 px-3 py-1 font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-40">
-                      {ticket.step === 'sending' ? 'sending…' : 'confirm and send'}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={ticket.step === 'sending' || (live && !ticket.liveAck)}
-                      onClick={() => void place()}
-                      className={`rounded px-3 py-1 font-semibold disabled:opacity-40 ${ticket.side === 'buy' ? 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400' : 'bg-red-500 text-white hover:bg-red-400'}`}
-                    >
-                      {ticket.step === 'sending' ? 'sending…' : `place ${live ? 'live' : 'paper'} order`}
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {ticket.step === 'done' && (
-              <div className="space-y-2">
-                <p className="text-emerald-300">Order sent: {ticket.result?.status ?? 'accepted'}</p>
-                <p className="text-xs text-zinc-500">{ticket.result?.message}</p>
-                <div className="flex justify-end">
-                  <button type="button" autoFocus onClick={() => setTicket(null)} className="rounded bg-amber-400 px-3 py-1 font-semibold text-zinc-950 hover:bg-amber-300">
-                    done
-                  </button>
-                </div>
-              </div>
-            )}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => !sending.current && setTicket(null)}>
+          <div role="dialog" aria-label={`Order ticket for ${ticket.symbol}`} className="w-full max-w-sm rounded border border-amber-400/60 bg-zinc-950 p-4" onClick={(e) => e.stopPropagation()}>
+            <OrderTicket
+              key={ticket.key}
+              symbol={ticket.symbol}
+              side={ticket.side}
+              qty={ticket.qty}
+              account={account}
+              last={lastOf(ticket.symbol)}
+              lastMissing="not on your watchlist"
+              autoFocus
+              onClose={() => setTicket(null)}
+              onSending={(busy) => {
+                sending.current = busy;
+              }}
+              flash={flash}
+            />
           </div>
         </div>
       )}

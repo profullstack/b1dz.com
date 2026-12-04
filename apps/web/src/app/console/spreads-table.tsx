@@ -2,6 +2,7 @@
 
 import type { ArbState } from '@/lib/source-state-types';
 import { pinPair } from '@/lib/chart-pinner';
+import { Ticker } from '@/components/ticker/ticker';
 
 interface Props {
   arb: ArbState | null;
@@ -75,7 +76,7 @@ export function SpreadsTable({ arb }: Props) {
                   onClick={() => pinPair(s.pair, s.buyExchange ?? null)}
                   title="Open in chart"
                 >
-                  <td className="px-3 py-1.5 text-zinc-200 underline decoration-dotted decoration-zinc-700">{s.pair}</td>
+                  <td className="px-3 py-1.5 text-zinc-200"><Ticker symbol={s.pair} crypto /></td>
                   <td className={`px-3 py-1.5 text-right ${s.profitable ? 'text-emerald-400' : 'text-zinc-300'}`}>{spread.toFixed(4)}%</td>
                   <td
                     className="px-3 py-1.5 text-zinc-400 hover:text-zinc-200"

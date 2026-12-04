@@ -10,6 +10,7 @@ import { HoldingsPanel } from './holdings-panel';
 import { SpreadsTable } from './spreads-table';
 import { FooterTabs } from './footer-tabs';
 import { ChartsPanel } from './charts-panel';
+import { TickerProvider } from '@/components/ticker/ticker';
 
 export function ConsoleClient() {
   const bundle = useSourceState();
@@ -17,6 +18,7 @@ export function ConsoleClient() {
   const onMutate = useCallback(() => setBump((b) => b + 1), []);
 
   return (
+    <TickerProvider signedIn loginHref="/login?next=/console">
     <div key={bump}>
       <StatusBar
         arb={bundle.arb}
@@ -40,5 +42,6 @@ export function ConsoleClient() {
         )}
       </div>
     </div>
+    </TickerProvider>
   );
 }

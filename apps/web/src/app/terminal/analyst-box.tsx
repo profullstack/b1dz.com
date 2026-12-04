@@ -7,7 +7,9 @@
  * at the monthly cap with a plain message (POST /api/research/analyst).
  */
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { Ticker } from '@/components/ticker/ticker';
+import { splitTickers } from '@/components/ticker/logic';
 
 interface Source {
   id: string;
@@ -28,6 +30,9 @@ export function AnalystBox({ cards, signedIn, loginHref }: { cards: { id: string
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<Answer | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // Tickers in the answer become chips: cashtags always, bare words only when they are a symbol on this tab.
+  const known = useMemo(() => cards.flatMap((c) => [c.params.symbol, ...(c.params.symbols ?? '').split(/[\s,;]+/)]).filter((s): s is string => !!s), [cards]);
+  const answer = useMemo(() => (res ? splitTickers(res.answer, known) : []), [res, known]);
 
   const ask = async () => {
     if (!q.trim() || busy) return;
@@ -95,7 +100,7 @@ export function AnalystBox({ cards, signedIn, loginHref }: { cards: { id: string
           )}
           {res && (
             <div className="mt-3 whitespace-pre-wrap text-zinc-200">
-              {res.answer}
+              {answer.map((seg, i) => (seg.ticker ? <Ticker key={i} symbol={seg.ticker.symbol}>{seg.text}</Ticker> : seg.text))}
               {res.sources.length > 0 && (
                 <div className="mt-2 text-xs text-zinc-500">From: {res.sources.map((s) => `${s.title} (${s.source}${s.asOf ? `, ${s.asOf}` : ''})`).join('; ')}</div>
               )}
