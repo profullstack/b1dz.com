@@ -10,6 +10,7 @@ import { RunStrategyButton } from './build/run-button';
 import { coinpayConfigured } from '@/lib/coinpay-client';
 import { InstallButton } from './install-button';
 import { SignOutForm } from '@/components/sign-out-form';
+import { InboxBell } from '@/components/inbox-bell';
 import backtestData from '@/data/strategy-backtests.json';
 import {
   type BacktestStrategy,
@@ -120,6 +121,7 @@ export default async function StorePage() {
               <Link href="/dashboard" className="text-sm text-zinc-400 hover:text-zinc-200 transition">Dashboard</Link>
               <Link href="/settings" className="text-sm text-zinc-400 hover:text-zinc-200 transition">Settings</Link>
               <span className="text-sm text-zinc-500">{user.email}</span>
+              <InboxBell />
               <SignOutForm className="text-sm text-zinc-500 hover:text-zinc-300 transition" />
             </>
           ) : (

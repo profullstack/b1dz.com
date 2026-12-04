@@ -8,6 +8,7 @@ import { coinpayConfigured } from '@/lib/coinpay-client';
 import { createAdminSupabase, createServerSupabase } from '@/lib/supabase';
 import { InstallButton } from '../store/install-button';
 import { AdvisorPanel } from './advisor-panel';
+import { InboxBell } from '@/components/inbox-bell';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -46,6 +47,7 @@ export default async function AdvisorPage() {
           <Link href="/store" className="hover:text-zinc-200">store</Link>
           <Link href="/terminal" className="hover:text-zinc-200">terminal</Link>
           {user ? <Link href="/settings" className="hover:text-zinc-200">settings</Link> : <Link href="/login?next=/advisor" className="hover:text-zinc-200">sign in</Link>}
+          {user && <InboxBell />}
         </div>
       </nav>
 

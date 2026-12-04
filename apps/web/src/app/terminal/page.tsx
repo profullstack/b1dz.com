@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { SignOutForm } from '@/components/sign-out-form';
+import { InboxBell } from '@/components/inbox-bell';
 import { researchCatalog } from '@/lib/research-api';
 import { createServerSupabase } from '@/lib/supabase';
 import { TerminalClient } from './terminal-client';
@@ -49,6 +50,7 @@ export default async function TerminalPage() {
                 Console
               </Link>
               <span className="hidden text-zinc-500 md:inline">{user.email}</span>
+              <InboxBell />
               <SignOutForm className="text-zinc-500 hover:text-zinc-300" />
             </>
           ) : (
