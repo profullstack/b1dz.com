@@ -8,6 +8,7 @@ import { askAnalystFor, runCardFor, type Outcome } from '@/lib/research-billing'
 import { monetizationConfig } from '@/lib/monetization';
 import { changeWatchlist, readWatchlist } from '@/lib/terminal-api';
 import { cancelAgentStockOrder, getAgentBrokerAccount, placeAgentStockOrder, type AgentEquityResult } from '@/lib/agent-equity';
+import { advisorCommands, advisorDeps, askAdvisor } from '@/lib/advisor';
 import { alertsView, loadAgentQueue, loadAlerts, loadLiveStrategies, loadSources, pnlSummary, recentTrades, venueBalances, workerStatus } from '@/lib/agent-overlord';
 
 export const dynamic = 'force-dynamic';
@@ -134,6 +135,29 @@ const TOOLS = [
       required: ['question'],
     },
     annotations: { title: 'Ask the AI analyst', readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'advisor_commands',
+    title: 'Finance advisor commands',
+    description: 'List the Agentic Advisor: Finance commands (/analyze, /cashflow, /runway, /pnl, /spend, /forecast) with what each does. Free to call.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { title: 'Finance advisor commands', ...READ },
+  },
+  {
+    name: 'advisor_ask',
+    title: 'Ask the finance advisor',
+    description:
+      'Run one Agentic Advisor: Finance command, e.g. "/runway cash 120000, burn 15000 a month" or "/pnl last quarter". A line with no slash command is /analyze. Pass figures or CSV in data; includeAccount adds the user\'s b1dz trading P&L, balances and recent trades. Needs the paid Agentic Advisor: Finance plugin on the account (b1dz.com/store); it fails with a message saying so otherwise. Analysis, not financial, tax or legal advice.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        command: { type: 'string', description: 'The command line, e.g. "/cashflow last 6 months"' },
+        data: { type: 'string', description: 'Optional figures or CSV to work from' },
+        includeAccount: { type: 'boolean', description: 'Include the b1dz account snapshot (default false)' },
+      },
+      required: ['command'],
+    },
+    annotations: { title: 'Ask the finance advisor', readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
   {
     name: 'watchlist_get',
@@ -342,6 +366,15 @@ async function runTool(agent: AuthedAgent, name: string, args: Record<string, un
       const srcs = (body.sources ?? []).map((s) => `- ${s.title} (${s.id}), ${s.source}${s.asOf ? `, as of ${s.asOf}` : ''}`).join('\n');
       return `${body.answer}\n\nCards used:\n${srcs || '- none'}`;
     }
+    case 'advisor_commands':
+      return { commands: advisorCommands(), plugin: 'agentic-advisor-finance', store: 'https://b1dz.com/store#advisors' };
+    case 'advisor_ask': {
+      const out = await askAdvisor(agent.userId, { command: args.command, data: args.data, includeAccount: args.includeAccount === true }, advisorDeps(agent.admin));
+      const body = out.body as { error?: string; answer?: string };
+      if (out.status === 402) throw new Error(`${body.error} https://b1dz.com/store#advisors`);
+      if (out.status !== 200 || !body.answer) throw new Error(String(body.error ?? `advisor failed (${out.status})`));
+      return body.answer;
+    }
     case 'broker_account':
       return equity(await getAgentBrokerAccount(agent, args.broker));
     case 'place_stock_order':
@@ -392,9 +425,9 @@ export async function POST(req: NextRequest) {
     return rpcResult(msg.id, {
       protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'b1dz-agent', title: 'b1dz', version: '1.5.0' },
+      serverInfo: { name: 'b1dz-agent', title: 'b1dz', version: '1.6.0' },
       instructions:
-        'b1dz crypto trading and market research for agents. get_budget, get_portfolio and get_quote are read-only. Account overview (read-only): pnl_summary (earnings and losses by period, realized and unrealized), trading_status (workers and whether trading is locked), venue_balances, recent_trades, recent_alerts. place_order queues a crypto BUY, hard-capped by this connection\'s budget; it fails when the connection has no trading budget. Research (read-only, public sources): research_catalog lists the cards, research_search finds a ticker or dataset, research_card runs one card (quotes, financials, option chains, yield curves, macro, filings, news) and names its source; quote cards are free, metered cards (derived analytics, FRED, EIA) cost $0.03 USDC each. research_analyst asks the AI analyst ($0.35 per query). Paid calls draw on the account\'s prepaid agent credit (b1dz.com/pricing) or answer HTTP 402 with an x402 offer. watchlist_get and watchlist_edit read and change the user\'s research watchlist; a watchlist never trades. Stocks through the user\'s own broker: broker_account reads it; place_stock_order and cancel_stock_order need the trade:equity scope, charge buys to this connection\'s budget, and can be real money when the account is live, so confirm with the user first.',
+        'b1dz crypto trading and market research for agents. get_budget, get_portfolio and get_quote are read-only. Account overview (read-only): pnl_summary (earnings and losses by period, realized and unrealized), trading_status (workers and whether trading is locked), venue_balances, recent_trades, recent_alerts. place_order queues a crypto BUY, hard-capped by this connection\'s budget; it fails when the connection has no trading budget. Research (read-only, public sources): research_catalog lists the cards, research_search finds a ticker or dataset, research_card runs one card (quotes, financials, option chains, yield curves, macro, filings, news) and names its source; quote cards are free, metered cards (derived analytics, FRED, EIA) cost $0.03 USDC each. research_analyst asks the AI analyst ($0.35 per query). Paid calls draw on the account\'s prepaid agent credit (b1dz.com/pricing) or answer HTTP 402 with an x402 offer. Finance advisor (a paid store plugin on the account): advisor_commands lists its commands and advisor_ask runs one on the user\'s figures. watchlist_get and watchlist_edit read and change the user\'s research watchlist; a watchlist never trades. Stocks through the user\'s own broker: broker_account reads it; place_stock_order and cancel_stock_order need the trade:equity scope, charge buys to this connection\'s budget, and can be real money when the account is live, so confirm with the user first.',
     });
   }
   if (msg.method.startsWith('notifications/')) return new Response(null, { status: 202, headers: CORS_HEADERS });

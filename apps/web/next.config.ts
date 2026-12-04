@@ -81,6 +81,9 @@ const config: NextConfig = {
       },
     ];
   },
+  // Reads its commands/*.md from disk next to its own source (import.meta.url),
+  // so it must stay a real package on disk, not be bundled.
+  serverExternalPackages: ['@profullstack/agentic-advisor-finance'],
   transpilePackages: [
     '@b1dz/advis0r-client',
     '@b1dz/ai-analyzer',

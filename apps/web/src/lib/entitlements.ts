@@ -75,7 +75,8 @@ export interface UsageSummary {
 }
 
 export async function userUsage(db: Db, userId: string, now = Date.now()): Promise<UsageSummary> {
-  const { data, error } = await db.from('ai_usage').select('at, cost_usd').eq('user_id', userId).gte('at', iso(monthStart(now)));
+  // Analyst rows only: paid plugins (kind 'advisor') keep their own limits.
+  const { data, error } = await db.from('ai_usage').select('at, cost_usd').eq('user_id', userId).eq('kind', 'analyst').gte('at', iso(monthStart(now)));
   if (error) throw new Error(`ai_usage read: ${error.message}`);
   const rows = (data ?? []) as { at: string; cost_usd: number | string }[];
   const today = dayStart(now);
