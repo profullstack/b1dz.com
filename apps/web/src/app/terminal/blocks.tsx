@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatValue, isNumeric, isSigned, signOf } from '@b1dz/research/format';
 import { transformChart, type Transform } from '@b1dz/research/transform';
 import type { Block, ChartBlock, StatsBlock, TableBlock, TextBlock } from '@b1dz/research/types';
+import { Ticker } from '@/components/ticker/ticker';
+import { isTickerColumn } from '@/components/ticker/logic';
 import { axisLabel, barGeometry, lineGeometry, nearestIndex, valueAt } from './logic';
 
 const tone = (sign: number) => (sign > 0 ? 'text-emerald-400' : sign < 0 ? 'text-red-400' : '');
@@ -13,7 +15,7 @@ function Title({ children }: { children?: string }) {
   return children ? <div className="mb-1 text-xs font-semibold text-zinc-300">{children}</div> : null;
 }
 
-function Table({ block, full }: { block: TableBlock; full: boolean }) {
+function Table({ block, full, crypto }: { block: TableBlock; full: boolean; crypto: boolean }) {
   const cap = full ? 500 : 14;
   const rows = block.rows.slice(0, cap);
   return (
@@ -50,6 +52,8 @@ function Table({ block, full }: { block: TableBlock; full: boolean }) {
                         <a href={text} target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:underline">
                           open ↗
                         </a>
+                      ) : isTickerColumn(c.key) && typeof row[c.key] === 'string' ? (
+                        <Ticker symbol={text} crypto={crypto} />
                       ) : (
                         text
                       )}
@@ -201,10 +205,11 @@ function Text({ block, full }: { block: TextBlock; full: boolean }) {
   );
 }
 
-export function BlockView({ block, full, transform }: { block: Block; full: boolean; transform: Transform }) {
+/** `cardId` tells a crypto card from an equity one: a bare BTC is the coin there, and the ETF elsewhere. */
+export function BlockView({ block, full, transform, cardId }: { block: Block; full: boolean; transform: Transform; cardId?: string }) {
   switch (block.kind) {
     case 'table':
-      return <Table block={block} full={full} />;
+      return <Table block={block} full={full} crypto={/^(crypto\.|derivatives\.crypto)/.test(cardId ?? '')} />;
     case 'chart':
       return <Chart block={block} full={full} transform={transform} />;
     case 'stats':

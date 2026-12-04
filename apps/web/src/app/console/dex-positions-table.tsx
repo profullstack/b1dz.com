@@ -4,6 +4,7 @@ import { formatUsdPrice } from './format';
 import type { TradeState } from '@/lib/source-state-types';
 import { Sparkline } from '@/components/sparkline';
 import { pinPair } from '@/lib/chart-pinner';
+import { Ticker } from '@/components/ticker/ticker';
 
 interface Props {
   trade: TradeState | null;
@@ -70,7 +71,7 @@ export function DexPositionsTable({ trade }: Props) {
                 >
                   <td className={`px-3 py-1.5 ${exClass}`}>{p.exchange}</td>
                   <td className="px-3 py-1.5 text-zinc-200">
-                    <span className="underline decoration-dotted decoration-zinc-700">{p.pair}</span>
+                    <Ticker symbol={p.pair} crypto />
                   </td>
                   <td className="px-3 py-1.5 text-right text-zinc-300">{volume.toFixed(6)}</td>
                   <td className="px-3 py-1.5 text-right text-zinc-300">${value.toFixed(2)}</td>

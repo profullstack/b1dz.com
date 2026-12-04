@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Ticker } from '@/components/ticker/ticker';
 import {
   ColorType,
   CrosshairMode,
@@ -252,7 +253,7 @@ function TradeHistory({ trades }: { trades: ClosedTrade[] }) {
                   >
                     <td className="px-2 py-1.5 text-zinc-500">{fmtDate(t.exitTime)}</td>
                     <td className="px-2 py-1.5 capitalize text-zinc-400">{t.exchange}</td>
-                    <td className="px-2 py-1.5 text-zinc-200">{t.pair}</td>
+                    <td className="px-2 py-1.5 text-zinc-200"><Ticker symbol={t.pair} crypto /></td>
                     <td className="px-2 py-1.5 text-right text-zinc-400">{t.volume.toFixed(6)}</td>
                     <td className="px-2 py-1.5 text-right text-zinc-400">${fmtPrice(t.entryPrice)}</td>
                     <td className="px-2 py-1.5 text-right text-zinc-400">${fmtPrice(t.exitPrice)}</td>

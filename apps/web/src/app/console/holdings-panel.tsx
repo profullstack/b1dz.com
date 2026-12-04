@@ -3,6 +3,7 @@
 import { formatUsdPrice, fmtAmount, parseBalances, buildPriceOf, KRAKEN_NAME_MAP, STABLECOINS } from './format';
 import type { ArbState, TradeState } from '@/lib/source-state-types';
 import { pinPair } from '@/lib/chart-pinner';
+import { Ticker } from '@/components/ticker/ticker';
 
 interface Props {
   arb: ArbState | null;
@@ -241,7 +242,7 @@ function Row(props: {
     >
       <td className={`px-3 py-1.5 ${color}`}>{exchange}</td>
       <td className="px-3 py-1.5 text-zinc-200">
-        <span className={canPin ? 'underline decoration-dotted decoration-zinc-700' : ''}>{asset}</span>
+        {canPin ? <Ticker symbol={asset} crypto /> : <span>{asset}</span>}
         {!isStable && unitPrice > 0 && (
           <span className="ml-2 text-zinc-500">@ ${formatUsdPrice(unitPrice)}</span>
         )}

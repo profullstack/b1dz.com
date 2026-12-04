@@ -7,6 +7,7 @@ import { DashboardSummary } from './dashboard-summary';
 import { GrowthProjection } from './growth-projection';
 import { RenewalBanner } from '@/components/renewal-banner';
 import { SignOutForm } from '@/components/sign-out-form';
+import { TickerProvider } from '@/components/ticker/ticker';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,9 +48,11 @@ export default async function DashboardPage() {
         </div>
 
         <div className="space-y-8">
-          <DashboardSummary />
-          <TradingChart />
-          <GrowthProjection />
+          <TickerProvider signedIn loginHref="/login?next=/dashboard">
+            <DashboardSummary />
+            <TradingChart />
+            <GrowthProjection />
+          </TickerProvider>
         </div>
       </div>
     </main>

@@ -16,6 +16,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TRANSFORMS, TRANSFORM_LABEL, type Transform } from '@b1dz/research/transform';
 import type { CardResult } from '@b1dz/research/types';
 import { isOrderSymbol } from '@b1dz/core/terminal';
+import { TickerProvider } from '@/components/ticker/ticker';
+import type { TickerRef } from '@/components/ticker/logic';
 import { BlockView } from './blocks';
 import { WatchPanel, type WatchPanelHandle } from './watch-panel';
 import { TvTile, type TvTileHandle } from './tv-tile';
@@ -95,6 +97,7 @@ const HELP: [string, string][] = [
   ['w', 'show or hide the watchlist and your broker account'],
   ['a', 'add the current symbol to the watchlist'],
   ['b  x', 'buy / sell the current symbol (opens the order ticket)'],
+  ['hover', 'any highlighted ticker: 1-year chart, news, buy / sell and its orders (tap on a phone, ↓ from the keyboard)'],
   ['v', 'live TV: CNBC, Bloomberg, Fox Business from your hdtilt.com account'],
   [',  .', 'previous / next TV channel'],
   ['Esc', 'close search, help or a maximized card'],
@@ -389,11 +392,18 @@ export function TerminalClient({ catalog, signedIn }: { catalog: Catalog; signed
     return () => window.removeEventListener('keydown', onKey);
   }, [moveTab, reload, flash, transform, specs, view.params.range, setParam, toggleWatch, toggleTv, currentSymbol, tradeCurrent]);
 
+  /** "open" on a ticker card: the company page, or the coin page for a crypto pair. */
+  const openTicker = useCallback(
+    (t: TickerRef) => (t.kind === 'crypto' ? go('crypto', 'spot', { symbol: t.symbol }) : go('company', 'overview', { symbol: t.symbol })),
+    [go],
+  );
+
   const loginHref = `/login?next=${encodeURIComponent(`/terminal${searchFromView({ dashboard: dashboard?.id ?? '', tab: tab?.id ?? '', params: view.params })}`)}`;
   const loadingCount = Object.values(results).filter((r) => r.status === 'loading').length;
   const visible = maximized !== null && shown[maximized] ? [{ ...shown[maximized], index: maximized }] : shown.map((s, index) => ({ ...s, index }));
 
   return (
+    <TickerProvider signedIn={signedIn} loginHref={loginHref} onOpen={openTicker} flash={flash}>
     <div className="relative flex min-h-0 flex-1 font-mono text-[13px]">
       {/* sidebar */}
       <aside className={`${menu ? 'absolute inset-y-0 left-0 z-30 flex' : 'hidden'} w-60 shrink-0 flex-col overflow-y-auto border-r border-zinc-800 bg-zinc-950 py-2 md:static md:flex`}>
@@ -607,6 +617,7 @@ export function TerminalClient({ catalog, signedIn }: { catalog: Catalog; signed
         </div>
       )}
     </div>
+    </TickerProvider>
   );
 }
 
@@ -745,7 +756,7 @@ function CardView(props: {
         )}
         {state?.status === 'key' && <p className="text-xs text-amber-300">This card needs a free provider key that this server does not have yet. It works in the CLI with your own key: {state.message}</p>}
         {state?.status === 'error' && <p className="text-xs text-red-400">Unavailable: {state.message}</p>}
-        {run?.blocks.map((b, i) => <BlockView key={i} block={b} full={full} transform={props.transform} />)}
+        {run?.blocks.map((b, i) => <BlockView key={i} block={b} full={full} transform={props.transform} cardId={card.id} />)}
         {run?.notes?.length ? (
           <ul className="space-y-0.5 text-xs text-zinc-500">
             {run.notes.map((n, i) => (
