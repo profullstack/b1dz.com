@@ -135,7 +135,8 @@ export function advisorCostUsd(provider: string, model: string, usage: { inputTo
 
 // ── Prompt ─────────────────────────────────────────────────────────────────
 
-const B1DZ_CONTEXT = `You are running inside b1dz (b1dz.com), a trading terminal. No Mercury, CoinPay or QuickBooks plugin is connected here and you cannot call tools. Work only from the figures in the user's message: what they typed, the data they pasted, and their b1dz account snapshot when one is included (trading P&L, venue balances and recent trades, in USD). If the data a step needs is missing, say exactly what is missing and ask the user to paste it (figures or CSV). Never invent numbers.`;
+const B1DZ_CONTEXT = `You are running inside b1dz (b1dz.com), a trading terminal. No Mercury, CoinPay or QuickBooks plugin is connected here and you cannot call tools. Work only from the figures in the user's message: what they typed, the data they pasted, their b1dz account snapshot when one is included (trading P&L, venue balances and recent trades, in USD), and b1dz market data when it is included (research cards for a ticker the user named: price, fundamentals, technicals, each with its source and date). Use the market data before asking for anything: cite the card and its date for every figure. If the data a step needs is still missing, say exactly what is missing and ask the user to paste it (figures or CSV). Never invent numbers.
+For a question about buying or selling a security: set out what the data shows (valuation, trend, the user's exposure if known) and what would change the picture, then stop. Do not tell the user to buy, sell or hold, and do not promise a recommendation. This replaces any instruction above about charts: never write HTML, never offer a chart or a file, never mention /push. b1dz shows text and markdown tables only.`;
 
 export interface AdvisorInput {
   command?: unknown;
@@ -152,7 +153,7 @@ export interface BuiltPrompt {
 export type BuildResult = { ok: true; prompt: BuiltPrompt } | { ok: false; status: 400; error: string };
 
 /** Turn what the user typed into the system + user messages. A line with no slash command is /analyze. */
-export function buildAdvisorPrompt(input: { line: string; data?: string; account?: string | null }, cfg: AdvisorConfig, today = new Date()): BuildResult {
+export function buildAdvisorPrompt(input: { line: string; data?: string; account?: string | null; market?: string | null }, cfg: AdvisorConfig, today = new Date()): BuildResult {
   const raw = input.line.trim();
   if (!raw) return { ok: false, status: 400, error: 'command is required, e.g. "/runway cash 120000, burn 15000 a month"' };
   if (raw.length > ADVISOR_MAX_LINE) return { ok: false, status: 400, error: `command is too long (${ADVISOR_MAX_LINE.toLocaleString('en-US')} characters at most); put tables in data` };
@@ -172,14 +173,76 @@ export function buildAdvisorPrompt(input: { line: string; data?: string; account
 
   const [system, user] = expand(line, allowed, today);
   const parts = [user.content];
+  if (input.market) parts.push(`b1dz market data:\n${input.market}`);
   if (input.account) parts.push(`My b1dz account snapshot (JSON, USD):\n${input.account}`);
   if (data) parts.push(`Data I pasted:\n${data}`);
   return { ok: true, prompt: { command: hit.command.name, system: `${system.content}\n\n${B1DZ_CONTEXT}`, user: parts.join('\n\n') } };
 }
 
+// ── Market data ────────────────────────────────────────────────────────────
+
+export interface MarketHit {
+  kind: string;
+  label: string;
+  dashboard: string;
+  params?: Record<string, string>;
+}
+
+export interface MarketDeps {
+  search(query: string): Promise<MarketHit[]>;
+  /** Card ids for a security on this dashboard, best first. */
+  cardsFor(hit: MarketHit): string[];
+  /** One card as text with its title, source and date; null when it has no data. */
+  runCard(id: string, params: Record<string, string>): Promise<string | null>;
+}
+
+const MARKET_STOP = new Set(['should', 'would', 'could', 'buy', 'sell', 'hold', 'more', 'less', 'stock', 'stocks', 'shares', 'share', 'the', 'and', 'for', 'what', 'how', 'why', 'when', 'about', 'with', 'much', 'many', 'now', 'today', 'price', 'worth', 'good', 'bad', 'time', 'think', 'analyze', 'cashflow', 'runway', 'pnl', 'spend', 'forecast', 'last', 'next', 'month', 'months', 'year', 'quarter', 'cash', 'burn', 'revenue']);
+export const MARKET_MAX_CARDS = 4;
+const MARKET_CARD_CHARS = 3500;
+
+/** What to look up: cashtags and ALL-CAPS tickers first, then the other content words. At most four tries. */
+export function tickerCandidates(line: string): string[] {
+  const text = line.replace(/^\s*\/[\w-]+/, ' ');
+  const tags = [...text.matchAll(/\$([A-Za-z]{1,6})\b/g)].map((m) => m[1].toUpperCase());
+  const caps = [...text.matchAll(/\b[A-Z]{2,5}\b/g)].map((m) => m[0]);
+  const words = text.toLowerCase().split(/[^a-z0-9.]+/).filter((w) => w.length >= 3 && !MARKET_STOP.has(w) && !/^\d/.test(w));
+  return [...new Set([...tags, ...caps, ...words])].slice(0, 4);
+}
+
+/**
+ * Research cards for the first security the line names, as text. Null when the
+ * line names none: a /runway about a company's own cash gets no market data.
+ */
+export async function marketContext(line: string, deps: MarketDeps): Promise<{ symbol: string; text: string } | null> {
+  for (const q of tickerCandidates(line)) {
+    const hits = await deps.search(q).catch(() => [] as MarketHit[]);
+    const hit = hits.find((h) => h.kind === 'security' && h.params && Object.keys(h.params).length > 0);
+    if (!hit) continue;
+    const ids = deps.cardsFor(hit).slice(0, MARKET_MAX_CARDS);
+    const cards = (await Promise.all(ids.map((id) => deps.runCard(id, hit.params!).catch(() => null)))).filter((t): t is string => !!t);
+    if (cards.length === 0) return null;
+    return { symbol: hit.label, text: cards.map((t) => t.slice(0, MARKET_CARD_CHARS)).join('\n\n') };
+  }
+  return null;
+}
+
+/**
+ * The pack's /analyze prompt asks for HTML charts, which b1dz cannot show. The
+ * prompt says not to; this removes one a small model wrote anyway: the chart's
+ * own heading (when it has one) through the end of the html block.
+ */
+export function stripCharts(text: string): string {
+  return text
+    .replace(/(^|\n)(?:-{3,}\s*\n+)?#{1,6}[^\n]*\b(?:chart|html)\b[^\n]*\n(?:(?!\n#{1,6} )[\s\S])*?```html[\s\S]*?(?:```|$)/gi, '$1')
+    .replace(/```html[\s\S]*?(?:```|$)/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/(\n-{3,}\s*)+$/g, '')
+    .trimEnd();
+}
+
 /** The disclaimer is always there; the c0mpute line only when a c0mpute node answered. */
 export function finishAdvisorAnswer(text: string, provider: string): string {
-  let t = String(text ?? '').trimEnd();
+  let t = stripCharts(String(text ?? ''));
   if (!t.includes(DISCLAIMER)) t += `\n\n${DISCLAIMER}`;
   return provider === 'c0mpute' ? `${t}\n\nAnalyzed on c0mpute: ${advisorLink('profullstack')}` : t;
 }
@@ -191,6 +254,8 @@ export interface AdvisorDeps {
   readUsage(userId: string, now: number): Promise<AdvisorUsage>;
   record(row: { userId: string; model: string; inputTokens: number; outputTokens: number; costUsd: number }): Promise<void>;
   accountSnapshot(userId: string): Promise<string | null>;
+  /** b1dz research cards for a ticker the line names, or null. Optional: tests and callers without research leave it out. */
+  marketContext?(line: string): Promise<{ symbol: string; text: string } | null>;
   generate(req: { system: string; user: string; maxTokens: number; only?: string[] }): Promise<Pick<TextResult, 'text' | 'model' | 'provider' | 'usage'>>;
   now?: () => number;
 }
@@ -201,6 +266,8 @@ export interface AdvisorResult {
   provider: string;
   model: string;
   usedAccount: boolean;
+  /** The security whose b1dz market data went into the answer, when the question named one. */
+  marketSymbol: string | null;
   allowance: { todayQueries: number; dailyQueries: number; paidUntil: string | null };
 }
 
@@ -244,8 +311,11 @@ export async function askAdvisor(userId: string, input: AdvisorInput, deps: Advi
     // Build once without the account to refuse a bad command before any read.
     const check = buildAdvisorPrompt({ line, data }, cfg);
     if (!check.ok) return { status: check.status, body: { error: check.error } };
-    const account = wantAccount ? await deps.accountSnapshot(userId).catch(() => null) : null;
-    const built = buildAdvisorPrompt({ line, data, account }, cfg);
+    const [account, market] = await Promise.all([
+      wantAccount ? deps.accountSnapshot(userId).catch(() => null) : null,
+      deps.marketContext ? deps.marketContext(line).catch(() => null) : null,
+    ]);
+    const built = buildAdvisorPrompt({ line, data, account, market: market?.text ?? null }, cfg);
     if (!built.ok) return { status: built.status, body: { error: built.error } };
 
     // Past the paid-fallback cap, only the c0mpute network answers.
@@ -269,6 +339,7 @@ export async function askAdvisor(userId: string, input: AdvisorInput, deps: Advi
         provider: out.provider,
         model: out.model,
         usedAccount: !!account,
+        marketSymbol: market?.symbol ?? null,
         allowance: { todayQueries: usage.todayQueries + 1, dailyQueries: cfg.dailyQueries, paidUntil: access.paidUntil },
       },
     };
@@ -321,6 +392,27 @@ export function advisorDeps(admin: SupabaseClient): AdvisorDeps {
       if (text.length <= SNAPSHOT_MAX_CHARS) return text;
       // Too big for a small model: keep the totals, drop the per-trade and per-day rows.
       return JSON.stringify({ pnl: { ...snapshot.pnl, series: undefined }, balances: snapshot.balances });
+    },
+    async marketContext(line) {
+      const { registry } = await import('@b1dz/research');
+      const { cardAsText, researchSearch, runResearchCard } = await import('./research-api');
+      const reg = registry();
+      return marketContext(line, {
+        search: (q) => researchSearch(q),
+        cardsFor(hit) {
+          const crypto = hit.dashboard === 'crypto';
+          // The dashboard's own lead cards, then the technical read and the advis0r score.
+          const lead = reg.dashboard(hit.dashboard)?.tabs[0]?.cards.slice(0, 2) ?? [];
+          const extra = crypto ? ['crypto.technical-summary', 'crypto.advis0r'] : ['technicals.summary', 'equities.advis0r'];
+          return [...new Set([...lead, ...extra])].filter((id) => reg.card(id));
+        },
+        async runCard(id, params) {
+          const r = await runResearchCard(id, params);
+          if (r.status !== 200 || 'error' in r.body) return null;
+          const run = r.body as import('@b1dz/research').CardRun;
+          return `### ${run.title} (${run.id})\nSource: ${run.source}${run.asOf ? `, as of ${run.asOf}` : ''}\n${cardAsText(run, 110, 30)}`;
+        },
+      });
     },
     generate: (req) => ai().streamText({ system: req.system, user: req.user, maxTokens: req.maxTokens, feature: 'b1dz-advisor', ...(req.only ? { only: req.only } : {}) }),
   };

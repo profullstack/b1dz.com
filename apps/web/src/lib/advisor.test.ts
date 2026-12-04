@@ -10,7 +10,11 @@ import {
   buildAdvisorPrompt,
   finishAdvisorAnswer,
   installIsPaid,
+  marketContext,
+  tickerCandidates,
+  type MarketDeps,
   resolveAccess,
+  stripCharts,
   type AdvisorConfig,
   type AdvisorDeps,
   type InstallRow,
@@ -201,5 +205,85 @@ describe('askAdvisor', () => {
     const out = await askAdvisor('u1', { command: '/runway' }, f.deps, cfg);
     expect(out.status).toBe(502);
     expect(f.recorded).toHaveLength(0);
+  });
+});
+
+describe('market data for a ticker the question names', () => {
+  const nvda = { kind: 'security', label: 'NVDA', dashboard: 'company', params: { symbol: 'NVDA' } };
+  function market(found: Record<string, typeof nvda | undefined> = { nvidia: nvda }) {
+    const seen: string[] = [];
+    const ran: string[] = [];
+    const deps: MarketDeps = {
+      search: async (q) => {
+        seen.push(q);
+        const hit = found[q.toLowerCase()];
+        return hit ? [{ kind: 'dashboard', label: 'x', dashboard: 'x' }, hit] : [];
+      },
+      cardsFor: () => ['equities.overview', 'equities.financials', 'technicals.summary', 'equities.advis0r', 'equities.extra'],
+      runCard: async (id, params) => {
+        ran.push(`${id}:${params.symbol}`);
+        return id === 'equities.financials' ? null : `### ${id}\nSource: test, as of 2026-12-03\nprice 141.20`;
+      },
+    };
+    return { deps, seen, ran };
+  }
+
+  it('looks up cashtags and tickers first, then content words, and skips filler', () => {
+    expect(tickerCandidates('/analyze should i buy more nvidia stock?')).toEqual(['nvidia']);
+    expect(tickerCandidates('/analyze is $amd or NVDA cheaper than intel now')).toEqual(['AMD', 'NVDA', 'amd', 'nvda']);
+    expect(tickerCandidates('/runway cash 120000, burn 15000 a month')).toEqual([]);
+  });
+
+  it('runs at most four cards for the security and drops the empty ones', async () => {
+    const m = market();
+    const got = await marketContext('/analyze should i buy more nvidia stock?', m.deps);
+    expect(got?.symbol).toBe('NVDA');
+    expect(m.ran).toEqual(['equities.overview:NVDA', 'equities.financials:NVDA', 'technicals.summary:NVDA', 'equities.advis0r:NVDA']);
+    expect(got?.text.match(/### /g)).toHaveLength(3);
+  });
+
+  it('is null when the line names no security, without running a card', async () => {
+    const m = market({});
+    expect(await marketContext('/analyze which month grew most?', m.deps)).toBeNull();
+    expect(m.ran).toHaveLength(0);
+    expect(await marketContext('/runway cash 120000, burn 15000 a month', m.deps)).toBeNull();
+  });
+
+  it('reaches the model ahead of the account snapshot, and the answer names the ticker', async () => {
+    const f = fake();
+    f.deps.marketContext = async () => ({ symbol: 'NVDA', text: '### equities.overview\nprice 141.20' });
+    const out = await askAdvisor('u1', { command: '/analyze should i buy more nvidia stock?', includeAccount: true }, f.deps, cfg);
+    expect(out.body).toMatchObject({ marketSymbol: 'NVDA', usedAccount: true });
+    const user = f.calls[0].user;
+    expect(user).toContain('b1dz market data:\n### equities.overview');
+    expect(user.indexOf('b1dz market data')).toBeLessThan(user.indexOf('My b1dz account snapshot'));
+    expect(f.calls[0].system).toContain('Do not tell the user to buy, sell or hold');
+  });
+
+  it('still answers when the market lookup fails', async () => {
+    const f = fake();
+    f.deps.marketContext = async () => {
+      throw new Error('search down');
+    };
+    const out = await askAdvisor('u1', { command: '/analyze how is NVDA valued?' }, f.deps, cfg);
+    expect(out.status).toBe(200);
+    expect(out.body).toMatchObject({ marketSymbol: null });
+  });
+});
+
+describe('stripCharts', () => {
+  it('removes a chart section with its heading, and keeps what follows', () => {
+    const text = 'Findings: down 15%.\n\n---\n\n## Chart (optional HTML)\n\nBelow is a file. Host it via `/push hosting`.\n\n```html\n<!DOCTYPE html><svg></svg>\n```\n\nAnalysis, not financial, tax or legal advice.';
+    expect(stripCharts(text)).toBe('Findings: down 15%.\n\nAnalysis, not financial, tax or legal advice.');
+  });
+
+  it('removes a bare or unfinished html block and leaves tables and other code alone', () => {
+    expect(stripCharts('Answer.\n\n```html\n<div>cut off')).toBe('Answer.');
+    const table = '| a | b |\n|---|---|\n| 1 | 2 |\n\n```text\ncash: 100\n```';
+    expect(stripCharts(table)).toBe(table);
+  });
+
+  it('is applied to every answer', () => {
+    expect(finishAdvisorAnswer('Runway is 8 months.\n\n```html\n<svg/>\n```', 'anthropic')).toBe('Runway is 8 months.\n\nAnalysis, not financial, tax or legal advice.');
   });
 });
