@@ -8,6 +8,7 @@ import {
   UniswapV4Logo, PancakeSwapLogo, RaydiumLogo, OrcaLogo, AerodromeLogo,
 } from './_components/brand-logos';
 import { SignOutForm } from '@/components/sign-out-form';
+import { PLUGIN_CATALOG } from '@b1dz/core';
 
 export const dynamic = 'force-dynamic';
 
@@ -144,6 +145,8 @@ const faqJsonLd = {
 };
 
 export default async function LandingPage() {
+  const advisor = PLUGIN_CATALOG.find((e) => e.manifest.id === 'agentic-advisor-finance');
+  const advisorPrice = advisor?.pricing.model === 'subscription' ? advisor.pricing.usdPerMonth : null;
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -155,6 +158,16 @@ export default async function LandingPage() {
       >
         Skip to main content
       </a>
+      {advisorPrice != null && (
+        <Link
+          href="/advisor"
+          className="block border-b border-orange-500/30 bg-orange-500/10 px-4 py-2 text-center text-sm text-orange-200 hover:bg-orange-500/20 transition"
+        >
+          <span className="mr-2 rounded-full border border-orange-500/40 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-orange-300">New</span>
+          Agentic Advisor: Finance. Runway, cash flow and P&amp;L answers from your own figures, ${advisorPrice} a month →
+        </Link>
+      )}
+
       {/* Nav */}
       <nav className="flex items-center justify-between max-w-6xl mx-auto px-6 py-4">
         <div className="flex items-center">
@@ -163,6 +176,7 @@ export default async function LandingPage() {
         <div className="flex items-center gap-4">
           <Link href="/terminal" className="text-sm text-zinc-400 hover:text-zinc-200 transition">Terminal</Link>
           <Link href="/store" className="text-sm text-zinc-400 hover:text-zinc-200 transition">Store</Link>
+          <Link href="/advisor" className="text-sm text-zinc-400 hover:text-zinc-200 transition">Advisor</Link>
           {user ? (
             <>
               <Link href="/dashboard" className="text-sm text-zinc-400 hover:text-zinc-200 transition">Dashboard</Link>
@@ -405,6 +419,48 @@ export default async function LandingPage() {
           </div>
         </div>
       </section>
+
+      {/* Agentic Advisor: Finance (paid plugin) */}
+      {advisorPrice != null && (
+        <section id="advisor" className="max-w-6xl mx-auto px-6 py-16">
+          <div className="grid gap-8 rounded-2xl border border-orange-500/30 bg-gradient-to-br from-zinc-900 via-zinc-900 to-orange-950/30 px-8 py-10 md:grid-cols-2 md:items-center">
+            <div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-orange-500/40 bg-orange-500/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.35em] text-orange-300 mb-4">
+                New plugin
+              </div>
+              <h2 className="text-3xl md:text-4xl font-bold mb-3">
+                <span className="bg-gradient-to-r from-orange-400 to-amber-500 bg-clip-text text-transparent">Agentic Advisor: Finance</span>
+              </h2>
+              <p className="text-zinc-400 mb-5">
+                Ask how long your cash lasts, where it went and what next quarter looks like. Paste figures or a CSV, or include your b1dz trading
+                account. Every answer checks the data and shows its arithmetic.
+              </p>
+              <ul className="mb-6 space-y-1.5 text-sm text-zinc-300">
+                <li><span className="font-mono text-orange-300">/runway</span> months of cash, with best, base and worst cases</li>
+                <li><span className="font-mono text-orange-300">/cashflow</span> cash in, cash out and net burn by month</li>
+                <li><span className="font-mono text-orange-300">/pnl</span> profit and loss against the prior period</li>
+                <li><span className="font-mono text-orange-300">/spend</span> top vendors, recurring charges and anomalies</li>
+                <li><span className="font-mono text-orange-300">/forecast</span> a 3 to 6 month projection with stated assumptions</li>
+              </ul>
+              <div className="flex items-center gap-4 flex-wrap">
+                <Link href="/advisor" className="bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-black font-semibold px-6 py-3 rounded-lg transition">
+                  Get the advisor, ${advisorPrice}/mo
+                </Link>
+                <span className="text-sm text-zinc-500">Pay in crypto or PayPal. 30 days per payment, nothing renews by itself.</span>
+              </div>
+            </div>
+            <pre className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950 p-5 font-mono text-xs leading-relaxed text-zinc-300">{`> /runway cash 120000, burn 15000 a month
+
+| Scenario | Monthly burn | Runway |
+|----------|--------------|--------|
+| Base     | $15,000      | 8.0 mo |
+| Worst    | $18,000      | 6.7 mo |
+| Best     | $12,750      | 9.4 mo |
+
+Analysis, not financial, tax or legal advice.`}</pre>
+          </div>
+        </section>
+      )}
 
       {/* Plugin Store promo */}
       <section className="max-w-6xl mx-auto px-6 py-16">
