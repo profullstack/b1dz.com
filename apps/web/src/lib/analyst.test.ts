@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SearchHit } from '@b1dz/research';
-import { C0MPUTE_CARD_CHARS, answerAnalyst, pickCards, prepareAnalyst, TECHNICAL_QUESTION, type C0mputeAsk, type FetchLike } from './analyst';
+import { C0MPUTE_CARD_CHARS, REPORT_PROMPT, REPORT_QUESTION, SYSTEM_PROMPT, answerAnalyst, pickCards, prepareAnalyst, TECHNICAL_QUESTION, withAdvis0r, type C0mputeAsk, type FetchLike } from './analyst';
 
 const hit = (dashboard: string, symbol: string): SearchHit => ({ kind: 'security', label: symbol, dashboard, params: { symbol } });
 
@@ -79,6 +79,72 @@ describe('c0mpute first, Claude as the fallback', () => {
     const ask = vi.fn(async () => { throw new Error('no free node'); });
     await expect(answerAnalyst(await prep(), { c0mpute: ask as never, apiKey: 'sk-dead', model: 'claude-opus-5-5', fetchImpl: dead })).rejects.toThrow(/c0mpute: no free node; claude: anthropic http 401/);
     await expect(answerAnalyst(await prep(), { c0mpute: ask as never, apiKey: '', model: 'claude-opus-5-5', fetchImpl: dead })).rejects.toThrow(/no free node/);
+  });
+});
+
+describe('advis0r research rides along for a security', () => {
+  it('adds the equity card for a stock and the crypto card for a coin', () => {
+    expect(withAdvis0r([{ id: 'equities.snapshot', params: { symbol: 'NVDA' } }]).at(-1)).toEqual({ id: 'equities.advis0r', params: { symbol: 'NVDA' } });
+    expect(withAdvis0r([{ id: 'crypto.technical-summary', params: { symbol: 'BTC-USD' } }]).at(-1)).toEqual({ id: 'crypto.advis0r', params: { symbol: 'BTC-USD' } });
+  });
+
+  it('goes on top of four chosen cards instead of replacing one', () => {
+    const four = ['equities.snapshot', 'technicals.summary', 'technicals.trendlines', 'technicals.patterns'].map((id) => ({ id, params: { symbol: 'NVDA' } }));
+    const out = withAdvis0r(four);
+    expect(out.map((c) => c.id)).toEqual([...four.map((c) => c.id), 'equities.advis0r']);
+  });
+
+  it('is not added twice, and not at all for cards about no security', () => {
+    const has = [{ id: 'equities.advis0r', params: { symbol: 'NVDA' } }];
+    expect(withAdvis0r(has)).toBe(has);
+    const macro = [{ id: 'rates.curve' }, { id: 'overview.us-indices' }];
+    expect(withAdvis0r(macro)).toBe(macro);
+  });
+
+  it('reaches the prompt, so the answer can cite it', async () => {
+    const ran: string[] = [];
+    const deps = { search: async () => [], runCard: async (id: string, params: Record<string, string>) => { ran.push(`${id}:${params.symbol ?? ''}`); return { id, title: id, source: id === 'equities.advis0r' ? 'advis0r.com' : 'Nasdaq', text: 'rows' }; } };
+    const p = await prepareAnalyst({ question: 'is this a good buy?', cards: [{ id: 'equities.snapshot', params: { symbol: 'NVDA' } }] }, deps);
+    expect(ran).toEqual(['equities.snapshot:NVDA', 'equities.advis0r:NVDA']);
+    expect(p.sources.map((s) => s.source)).toEqual(['Nasdaq', 'advis0r.com']);
+    expect(p.userCompact).toContain('Source: advis0r.com');
+  });
+});
+
+describe('a whole-security question gets a complete report', () => {
+  const deps = { search: async () => [hit('company', 'NVDA')], runCard: async (id: string) => ({ id, title: id, source: 'x', text: 'rows' }) };
+
+  it('recognises the question', () => {
+    for (const q of ['is this a good buy?', 'should i buy more nvidia stock?', 'Is NVDA worth buying', 'give me a complete report on AMD', 'full analysis of TSLA', 'what do you think about ETH', 'buy or sell?', 'bull and bear case for AAPL']) expect(REPORT_QUESTION.test(q), q).toBe(true);
+    for (const q of ['what is the dividend yield', 'where is NVDA support?', 'is the 2s10s curve inverted', 'how did earnings look']) expect(REPORT_QUESTION.test(q), q).toBe(false);
+  });
+
+  it('picks the overview plus the technical read, and advis0r rides along', async () => {
+    const p = await prepareAnalyst({ question: 'is NVDA a good buy?' }, deps);
+    const ids = p.sources.map((s) => s.id);
+    expect(ids).toContain('technicals.summary');
+    expect(ids.at(-1)).toBe('equities.advis0r');
+    expect(ids.length).toBeGreaterThanOrEqual(3);
+    expect(ids.length).toBeLessThanOrEqual(5);
+  });
+
+  it('is answered with the report prompt: fixed sections, no buy or sell instruction', async () => {
+    const p = await prepareAnalyst({ question: 'is this a good buy?', cards: [{ id: 'equities.snapshot', params: { symbol: 'NVDA' } }] }, deps);
+    expect(p.report).toBe(true);
+    expect(p.system).toBe(REPORT_PROMPT);
+    for (const h of ['## Bottom line', '## Price and trend', '## Valuation and fundamentals', '## advis0r research', '## Catalysts', '## Risks', '## What would change the picture', '## Sources']) expect(REPORT_PROMPT).toContain(h);
+    expect(REPORT_PROMPT).toContain('Do not tell the user to buy, sell or hold');
+    const ask = vi.fn(async (_req: { system: string }) => ({ text: '## Bottom line\nMixed.', model: 'qwen', inputTokens: 1, outputTokens: 1 }));
+    await answerAnalyst(p, { c0mpute: ask as never, apiKey: '', model: 'claude-opus-5-5', fetchImpl: (async () => ({ ok: false, status: 500, text: async () => '' })) as never });
+    expect(ask.mock.calls[0][0].system).toBe(REPORT_PROMPT);
+  });
+
+  it('other questions, and report wording with no security in the cards, keep the short answer', async () => {
+    const none = { search: async () => [], runCard: deps.runCard };
+    expect((await prepareAnalyst({ question: 'where is NVDA support?' }, deps)).system).toBe(SYSTEM_PROMPT);
+    const macro = await prepareAnalyst({ question: 'is this a good buy?', cards: [{ id: 'rates.curve' }] }, none);
+    expect(macro.report).toBe(false);
+    expect(macro.system).toBe(SYSTEM_PROMPT);
   });
 });
 
