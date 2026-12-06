@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "b1dz overlord",
   "short_name": "b1dz overlord",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "description": "Your b1dz.com trading in a side panel: earnings and losses, open positions, trades, trading workers, balances per venue, watchlist, alerts and advis0r scores. Trade from it too, every order confirmed first. Sign in with b1dz or CoinPay.",
   "homepage_url": "https://b1dz.com",
   "icons": {
