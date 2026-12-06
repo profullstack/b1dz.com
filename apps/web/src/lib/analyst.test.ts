@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SearchHit } from '@b1dz/research';
-import { C0MPUTE_CARD_CHARS, REPORT_PROMPT, REPORT_QUESTION, SYSTEM_PROMPT, answerAnalyst, pickCards, prepareAnalyst, TECHNICAL_QUESTION, withAdvis0r, type C0mputeAsk, type FetchLike } from './analyst';
+import { C0MPUTE_CARD_CHARS, REPORT_PROMPT, REPORT_QUESTION, SYSTEM_PROMPT, answerAnalyst, findSecurity, pickCards, prepareAnalyst, TECHNICAL_QUESTION, withAdvis0r, type C0mputeAsk, type FetchLike } from './analyst';
 
 const hit = (dashboard: string, symbol: string): SearchHit => ({ kind: 'security', label: symbol, dashboard, params: { symbol } });
 
@@ -145,6 +145,42 @@ describe('a whole-security question gets a complete report', () => {
     const macro = await prepareAnalyst({ question: 'is this a good buy?', cards: [{ id: 'rates.curve' }] }, none);
     expect(macro.report).toBe(false);
     expect(macro.system).toBe(SYSTEM_PROMPT);
+  });
+});
+
+describe('finding the security a question names', () => {
+  // A search that only knows symbols and one company name, like the real one: a whole sentence matches nothing.
+  const known: Record<string, SearchHit> = { NVDA: hit('company', 'NVDA'), nvidia: hit('company', 'NVDA'), 'BTC-USD': hit('crypto', 'BTC-USD'), AMD: hit('company', 'AMD') };
+  const asked: string[] = [];
+  const search = async (q: string) => {
+    asked.push(q);
+    return known[q] ? [{ kind: 'dashboard', label: 'x', dashboard: 'x' } as SearchHit, known[q]] : [];
+  };
+
+  it('finds a ticker inside a sentence, which a whole-sentence search missed', async () => {
+    asked.length = 0;
+    expect((await findSecurity('where is NVDA support?', search))?.label).toBe('NVDA');
+    expect(asked[0]).toBe('NVDA');
+    expect((await findSecurity('is $amd overbought', search))?.label).toBe('AMD');
+    expect((await findSecurity('is BTC-USD breaking out', search))?.label).toBe('BTC-USD');
+  });
+
+  it('finds a company by name, and does not search filler words', async () => {
+    asked.length = 0;
+    expect((await findSecurity('should i buy more nvidia stock?', search))?.label).toBe('NVDA');
+    expect(asked).not.toContain('should');
+    expect(asked).not.toContain('stock');
+  });
+
+  it('finds nothing in a question about no security', async () => {
+    expect(await findSecurity('is this a good buy?', search)).toBeUndefined();
+    expect(await findSecurity('is the yield curve still inverted', search)).toBeUndefined();
+  });
+
+  it('gives the question its own cards instead of a default symbol', async () => {
+    const cards = await pickCards('where is NVDA support?', { search });
+    expect(cards.length).toBeGreaterThan(0);
+    for (const c of cards) expect(c.params).toEqual({ symbol: 'NVDA' });
   });
 });
 

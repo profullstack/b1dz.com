@@ -109,11 +109,38 @@ const STOP = new Set(['the', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'on', 'fo
 /** A question about the chart itself: answered from the technicals cards instead of the ticker's overview. */
 export const TECHNICAL_QUESTION = /\b(technicals?|chart|support|resistance|trend ?lines?|breakouts?|breakdowns?|patterns?|candles?|candlesticks?|fib(onacci)?|retracements?|rsi|macd|moving averages?|golden cross|death cross|double (top|bottom)|head and shoulders|triangle|wedge|overbought|oversold)\b/i;
 
+const isSecurity = (h: SearchHit) => h.kind === 'security' && !!h.params && Object.keys(h.params).length > 0;
+
+/** Words that are never the name of a security in a question, however long. */
+const NOT_A_NAME = new Set(['should', 'would', 'could', 'stock', 'stocks', 'share', 'shares', 'price', 'prices', 'about', 'think', 'where', 'which', 'there', 'their', 'support', 'resistance', 'trend', 'trends', 'chart', 'charts', 'today', 'right', 'worth', 'buying', 'selling', 'holding', 'report', 'analysis', 'breakdown', 'rundown', 'breaking', 'breakout', 'triangle', 'earnings', 'dividend', 'dividends', 'yield', 'going', 'looks', 'looking', 'still', 'market', 'markets', 'investment', 'complete', 'detailed', 'really', 'better', 'against', 'before', 'after', 'level', 'levels', 'pattern', 'patterns', 'moving', 'average', 'averages', 'overbought', 'oversold', 'retracement', 'fibonacci', 'candle', 'candles', 'please', 'thanks', 'curve', 'inverted', 'rates', 'inflation', 'credit', 'sector', 'sectors', 'index', 'indices', 'crypto', 'coins', 'company', 'companies']);
+
+/**
+ * The security a question names. Searching for the whole sentence finds
+ * nothing ("where is NVDA support?" matched no symbol, and the cards then fell
+ * back to their default, AAPL). So: cashtags and ALL-CAPS tickers first, then
+ * the sentence as before, then its longer words (a company name like nvidia).
+ */
+export async function findSecurity(question: string, search: AnalystDeps['search']): Promise<SearchHit | undefined> {
+  const tags = [...question.matchAll(/\$([A-Za-z]{1,6})\b/g)].map((m) => m[1].toUpperCase());
+  const caps = [...question.matchAll(/\b[A-Z]{2,5}(?:-[A-Z]{3})?\b/g)].map((m) => m[0]);
+  const names = question.toLowerCase().split(/[^a-z0-9.]+/).filter((w) => w.length >= 5 && !NOT_A_NAME.has(w) && !STOP.has(w));
+  for (const q of [...new Set([...tags, ...caps])].slice(0, 3)) {
+    const hit = (await search(q).catch(() => [] as SearchHit[])).find(isSecurity);
+    if (hit) return hit;
+  }
+  const whole = (await search(question).catch(() => [] as SearchHit[])).find(isSecurity);
+  if (whole) return whole;
+  for (const q of [...new Set(names)].slice(0, 2)) {
+    const hit = (await search(q).catch(() => [] as SearchHit[])).find(isSecurity);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
 /** Cards for a question nobody chose cards for: a ticker's dashboard if it names one, else the best title matches. */
 export async function pickCards(question: string, deps: Pick<AnalystDeps, 'search'>): Promise<CardRef[]> {
   const reg = registry();
-  const hits = await deps.search(question).catch(() => [] as SearchHit[]);
-  const sec = hits.find((h) => h.kind === 'security' && h.params && Object.keys(h.params).length > 0);
+  const sec = await findSecurity(question, deps.search);
   if (sec && TECHNICAL_QUESTION.test(question)) {
     const crypto = sec.dashboard === 'crypto';
     const ids = crypto ? ['crypto.technical-summary', 'crypto.trendlines', 'crypto.patterns'] : ['technicals.summary', 'technicals.trendlines', 'technicals.patterns'];
