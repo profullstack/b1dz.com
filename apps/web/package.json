@@ -30,6 +30,7 @@
     "@profullstack/footer": "latest",
     "@profullstack/form-guard": "^0.2.2",
     "@profullstack/key-grants": "0.1.0",
+    "@profullstack/messages": "^0.1.0",
     "@profullstack/player": "0.17.0",
     "@profullstack/pluginstore": "^0.1.2",
     "@profullstack/profile": "0.1.8",

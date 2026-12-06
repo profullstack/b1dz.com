@@ -7,6 +7,7 @@ import { DashboardSummary } from './dashboard-summary';
 import { GrowthProjection } from './growth-projection';
 import { RenewalBanner } from '@/components/renewal-banner';
 import { SignOutForm } from '@/components/sign-out-form';
+import { InboxBell } from '@/components/inbox-bell';
 import { TickerProvider } from '@/components/ticker/ticker';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +33,7 @@ export default async function DashboardPage() {
           <Link href="/console" className="text-sm text-orange-300 hover:text-orange-200">Console →</Link>
           <Link href="/settings" className="text-sm text-zinc-400 hover:text-zinc-200">Settings</Link>
           <span className="text-sm text-zinc-400">{user.email}</span>
+          <InboxBell />
           <SignOutForm className="text-sm text-zinc-500 hover:text-zinc-300 transition" />
         </div>
       </nav>

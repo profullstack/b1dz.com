@@ -307,6 +307,9 @@ importers:
       '@profullstack/key-grants':
         specifier: 0.1.0
         version: 0.1.0
+      '@profullstack/messages':
+        specifier: ^0.1.0
+        version: 0.1.0
       '@profullstack/player':
         specifier: 0.17.0
         version: 0.17.0(react@19.3.1)
@@ -1811,6 +1814,10 @@ packages:
 
   '@profullstack/keys@0.1.0':
     resolution: {integrity: sha512-Vys47LvS5ivhdZu4SYOxh9Le3DEmWhjP0+CtrU45RhXAbY0ZFG/2Dk9V1bIIUGDp8UWMJqctvUD21JrNjfh04w==}
+    engines: {node: '>=20.11'}
+
+  '@profullstack/messages@0.1.0':
+    resolution: {integrity: sha512-hDw5mf/mDTZAg2MVBipzKZe6fVKoEAFvc391o6AnGr5Yq0GwKT4RRXORnxQVmEvj1r6co0b4ifhdmhNrodY0lg==}
     engines: {node: '>=20.11'}
 
   '@profullstack/openprofile@0.2.0':
@@ -4879,6 +4886,8 @@ snapshots:
   '@profullstack/key-grants@0.1.0': {}
 
   '@profullstack/keys@0.1.0': {}
+
+  '@profullstack/messages@0.1.0': {}
 
   '@profullstack/openprofile@0.2.0': {}
 
