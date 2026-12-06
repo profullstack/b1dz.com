@@ -359,6 +359,11 @@ function ai(): AiRouter {
   return router;
 }
 
+/** One call that only the c0mpute network may answer (no paid fallback). Shared with the analyst. */
+export function c0mputeOnly(req: { system: string; user: string; maxTokens: number; feature: string; timeoutMs?: number }) {
+  return ai().streamText({ system: req.system, user: req.user, maxTokens: req.maxTokens, feature: req.feature, only: ['c0mpute'], ...(req.timeoutMs ? { timeoutMs: req.timeoutMs } : {}) });
+}
+
 const SNAPSHOT_MAX_CHARS = 16_000;
 
 export function advisorDeps(admin: SupabaseClient): AdvisorDeps {

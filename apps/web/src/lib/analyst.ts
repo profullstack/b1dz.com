@@ -7,8 +7,14 @@
  * callAnalyst() makes the one Messages call and returns the usage block, from
  * which the real cost is recorded.
  *
- * Dep-free fetch against the Anthropic Messages API, matching strategy-ai.ts
- * and @b1dz/ai-analyzer. Research only, not investment advice.
+ * House rule: c0mpute first, Claude as the fallback. answerAnalyst() asks the
+ * c0mpute network with a compact copy of the prompt (open models have a small
+ * context) and falls back to the Anthropic Messages API (dep-free fetch,
+ * matching strategy-ai.ts and @b1dz/ai-analyzer) when c0mpute fails or there
+ * is no c0mpute key. Before this the analyst called Claude only, so a rejected
+ * Anthropic key took it down entirely.
+ *
+ * Research only, not investment advice.
  */
 import { resolveAnthropicModel } from '@b1dz/ai-analyzer';
 import { registry, type SearchHit } from '@b1dz/research';
@@ -108,9 +114,14 @@ export async function pickCards(question: string, deps: Pick<AnalystDeps, 'searc
   return scored.length ? scored : [{ id: 'overview.us-indices' }, { id: 'rates.curve' }, { id: 'macro.news-markets' }];
 }
 
+/** How much of each card a c0mpute model gets: the open models have a far smaller context than Claude. */
+export const C0MPUTE_CARD_CHARS = 3500;
+
 export interface PreparedAnalyst {
   question: string;
   user: string;
+  /** The same prompt with each card cut to C0MPUTE_CARD_CHARS, for the c0mpute attempt. */
+  userCompact: string;
   sources: Omit<CardContext, 'text'>[];
   promptChars: number;
 }
@@ -120,11 +131,13 @@ export async function prepareAnalyst(input: { question: string; cards?: unknown 
   const chosen = cleanCards(input.cards);
   const refs = chosen.length ? chosen : await pickCards(question, deps);
   const runs = (await Promise.all(refs.map((r) => deps.runCard(r.id, r.params ?? {}).catch(() => null)))).filter((x): x is CardContext => !!x);
-  const blocks = runs.map((r) => `### ${r.title} (${r.id})\nSource: ${r.source}${r.asOf ? `, as of ${r.asOf}` : ''}\n${r.text.slice(0, 12_000)}`);
-  const user = `Research cards:\n\n${blocks.join('\n\n') || '(no card data was available)'}\n\nQuestion: ${question}`;
+  const block = (r: CardContext, max: number) => `### ${r.title} (${r.id})\nSource: ${r.source}${r.asOf ? `, as of ${r.asOf}` : ''}\n${r.text.slice(0, max)}`;
+  const wrap = (blocks: string[]) => `Research cards:\n\n${blocks.join('\n\n') || '(no card data was available)'}\n\nQuestion: ${question}`;
+  const user = wrap(runs.map((r) => block(r, 12_000)));
   return {
     question,
     user,
+    userCompact: wrap(runs.map((r) => block(r, C0MPUTE_CARD_CHARS))),
     sources: runs.map(({ id, title, source, asOf }) => ({ id, title, source, ...(asOf ? { asOf } : {}) })),
     promptChars: user.length + SYSTEM_PROMPT.length,
   };
@@ -165,3 +178,42 @@ export async function callAnalyst(apiKey: string, model: string, prepared: Prepa
   if (!answer) answer = 'The analyst returned no answer. Try rephrasing the question.';
   return { answer, model: used, usage, costUsd: usageCostUsd(used, usage) };
 }
+
+// ── c0mpute first ──────────────────────────────────────────────────────────
+
+/** One text call on the c0mpute network. Throws when no node answers. */
+export type C0mputeAsk = (req: { system: string; user: string; maxTokens: number }) => Promise<{ text: string; model: string; inputTokens: number; outputTokens: number }>;
+
+/** The Claude model to price the worst case with when there is no Anthropic key to resolve "latest". */
+export const NOMINAL_FALLBACK_MODEL = 'claude-opus-5-5';
+
+/**
+ * Answer on c0mpute, else on Claude. `c0mpute` is null when there is no
+ * c0mpute key; `apiKey` is empty when there is no Anthropic key. A c0mpute
+ * answer costs nothing against the caps: it is not billed per answer here.
+ */
+export async function answerAnalyst(
+  prepared: PreparedAnalyst,
+  opts: { c0mpute: C0mputeAsk | null; apiKey: string; model: string; fetchImpl: FetchLike },
+): Promise<AnalystAnswer> {
+  let c0mputeError: unknown;
+  if (opts.c0mpute) {
+    try {
+      const r = await opts.c0mpute({ system: SYSTEM_PROMPT, user: prepared.userCompact, maxTokens: Math.min(analystMaxTokens(), 3000) });
+      const answer = r.text.trim();
+      if (answer) return { answer, model: `c0mpute:${r.model}`, usage: { input_tokens: r.inputTokens, output_tokens: r.outputTokens }, costUsd: 0 };
+      c0mputeError = new Error('c0mpute returned no text');
+    } catch (e) {
+      c0mputeError = e;
+    }
+    console.warn(`[analyst] c0mpute failed, falling back to Claude: ${(c0mputeError as Error).message}`);
+  }
+  if (!opts.apiKey) throw c0mputeError ?? new Error('no AI provider is configured');
+  try {
+    return await callAnalyst(opts.apiKey, opts.model, prepared, opts.fetchImpl);
+  } catch (e) {
+    // Say both failures: "anthropic http 401" alone hid that c0mpute was tried first.
+    throw c0mputeError ? new Error(`c0mpute: ${(c0mputeError as Error).message}; claude: ${(e as Error).message}`) : e;
+  }
+}
+
