@@ -1,6 +1,6 @@
 {
   "name": "@b1dz/advis0r-client",
-  "version": "0.15.1",
+  "version": "0.15.2",
   "private": true,
   "type": "module",
   "description": "Typed, keyless client for advis0r.com research (stock reports and crypto technical reports). Never throws: any failure is null.",

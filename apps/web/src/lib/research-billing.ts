@@ -5,7 +5,8 @@
  */
 import { cardBilling, registry, type CardRun } from '@b1dz/research';
 import { chargeAgent, settleAfter, supabasePayStore, type Charge, type Payer, type PayResult, type PayStore } from './agent-pay';
-import { analystWorstCase, callAnalyst, prepareAnalyst, type AnalystDeps, type FetchLike } from './analyst';
+import { NOMINAL_FALLBACK_MODEL, analystMaxTokens, analystWorstCase, answerAnalyst, prepareAnalyst, type AnalystDeps, type C0mputeAsk, type FetchLike } from './analyst';
+import { worstCaseCostUsd } from './monetization';
 import { getCreditDeps } from './credits';
 import { freeGlobalMonthCost, getEntitlement, recordUsage, userUsage } from './entitlements';
 import { analystAllowance, monetizationConfig, watermark, type Tier } from './monetization';
@@ -90,6 +91,17 @@ async function serialized<T>(key: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The c0mpute network through the house router, or null when this server has no c0mpute key. */
+function defaultC0mpute(): C0mputeAsk | null {
+  const env = process.env as Record<string, string | undefined>;
+  if (!env['C0MPUTE_API_KEY'] || /^(1|true|yes|on)$/i.test(env['C0MPUTE_DISABLED'] ?? '')) return null;
+  return async (req) => {
+    const { c0mputeOnly } = await import('./advisor');
+    const r = await c0mputeOnly({ ...req, feature: 'b1dz-analyst', timeoutMs: 60_000 });
+    return { text: r.text, model: r.model, inputTokens: r.usage.inputTokens, outputTokens: r.usage.outputTokens };
+  };
+}
+
 function analystDeps(): AnalystDeps {
   return {
     search: (q) => researchSearch(q),
@@ -106,13 +118,20 @@ export async function askAnalystFor(
   caller: ResearchCaller,
   req: { headers: Headers },
   input: { question?: unknown; cards?: unknown },
-  opts: { fetchImpl?: FetchLike; deps?: AnalystDeps } = {},
+  opts: { fetchImpl?: FetchLike; deps?: AnalystDeps; c0mpute?: C0mputeAsk | null } = {},
 ): Promise<Outcome<AnalystResult>> {
   const question = typeof input.question === 'string' ? input.question.trim() : '';
   if (!question) return { status: 400, body: { error: 'question is required' }, headers: {} };
   if (question.length > 2000) return { status: 400, body: { error: 'question is too long (2,000 characters at most)' }, headers: {} };
   const apiKey = (process.env as Record<string, string | undefined>)['ANTHROPIC_API_KEY'] ?? '';
-  if (!apiKey) return { status: 503, body: { error: 'The analyst is not configured on this server.' }, headers: {} };
+  // House rule: c0mpute first, Claude as the fallback. Either one is enough to answer.
+  const c0mpute = opts.c0mpute === undefined ? defaultC0mpute() : opts.c0mpute;
+  if (!apiKey && !c0mpute) return { status: 503, body: { error: 'The analyst is not configured on this server.' }, headers: {} };
+  // The worst case is priced as a Claude answer, whichever provider ends up answering.
+  const worstCase = async (prepared: Awaited<ReturnType<typeof prepareAnalyst>>) =>
+    apiKey
+      ? analystWorstCase(apiKey, prepared, fetchImpl)
+      : { model: NOMINAL_FALLBACK_MODEL, worstCaseUsd: worstCaseCostUsd(NOMINAL_FALLBACK_MODEL, prepared.promptChars, analystMaxTokens()) };
   const fetchImpl = opts.fetchImpl ?? (fetch as unknown as FetchLike);
   const deps = opts.deps ?? analystDeps();
   const cfg = monetizationConfig();
@@ -127,8 +146,8 @@ export async function askAnalystFor(
     if (!paid.ok) return { status: paid.status, body: paid.body, headers: paid.headers };
     try {
       const prepared = await prepareAnalyst({ question, cards: input.cards }, deps);
-      const { model } = await analystWorstCase(apiKey, prepared, fetchImpl);
-      const a = await callAnalyst(apiKey, model, prepared, fetchImpl);
+      const { model } = await worstCase(prepared);
+      const a = await answerAnalyst(prepared, { c0mpute, apiKey, model, fetchImpl });
       await recordUsage(admin, { userId: payer.userId, tier: 'agent', model: a.model, usage: a.usage, costUsd: a.costUsd, agentTokenId: payer.agentTokenId });
       await settleAfter(store, paid, payer, charge, true);
       return { status: 200, body: { answer: a.answer, tier: 'agent', sources: prepared.sources, model: a.model }, headers: paid.headers };
@@ -155,13 +174,13 @@ export async function askAnalystFor(
     if (!early.ok) return { status: early.status, body: { error: early.message, reason: early.reason, allowance: allowanceInfo }, headers: {} };
 
     const prepared = await prepareAnalyst({ question, cards: input.cards }, deps);
-    const { model, worstCaseUsd } = await analystWorstCase(apiKey, prepared, fetchImpl);
+    const { model, worstCaseUsd } = await worstCase(prepared);
     const verdict = analystAllowance({ tier: ent.tier, monthCostUsd: usage.monthCostUsd, todayQueries: usage.todayQueries, freeGlobalMonthCostUsd: pool, nextCostUsd: worstCaseUsd }, cfg);
     if (!verdict.ok) return { status: verdict.status, body: { error: verdict.message, reason: verdict.reason, allowance: allowanceInfo }, headers: {} };
 
     let a;
     try {
-      a = await callAnalyst(apiKey, model, prepared, fetchImpl);
+      a = await answerAnalyst(prepared, { c0mpute, apiKey, model, fetchImpl });
     } catch (e) {
       console.error('[analyst] call failed', (e as Error).message);
       return { status: 502, body: { error: 'The analyst could not answer right now. Try again in a minute.' }, headers: {} };

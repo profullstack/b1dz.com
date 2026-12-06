@@ -98,6 +98,25 @@ describe('AI analyst', () => {
   })) as never;
   const deps = { search: async () => [], runCard: async (id: string) => ({ id, title: id, source: 'FRED', text: 'rows' }) };
 
+  it('answers through c0mpute when the Anthropic key is rejected, and records no cost', async () => {
+    tier = 'pro';
+    const dead = (async () => ({ ok: false, status: 401, text: async () => '{"error":{"message":"invalid x-api-key"}}' })) as never;
+    const c0mpute = async () => ({ text: 'The curve is steepening.', model: 'qwen3.8:9b', inputTokens: 900, outputTokens: 120 });
+    const r = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'curve?' }, { fetchImpl: dead, deps, c0mpute });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ answer: 'The curve is steepening.', model: 'c0mpute:qwen3.8:9b', costUsd: 0 });
+    expect(recorded.at(-1)).toMatchObject({ costUsd: 0 });
+  });
+
+  it('with no Anthropic key at all it still answers on c0mpute; with neither it is 503', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    const c0mpute = async () => ({ text: 'Steepening.', model: 'qwen3.8:9b', inputTokens: 900, outputTokens: 120 });
+    const ok = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'curve?' }, { deps, c0mpute });
+    expect(ok.status).toBe(200);
+    const none = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'curve?' }, { deps, c0mpute: null });
+    expect(none.status).toBe(503);
+  });
+
   it('a free answer carries the watermark and records its real cost', async () => {
     tier = 'free';
     const r = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'curve?' }, { fetchImpl: answerFetch, deps });
