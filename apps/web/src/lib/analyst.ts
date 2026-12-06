@@ -59,6 +59,31 @@ export const SYSTEM_PROMPT = `You are the b1dz research analyst. Answer the user
 - Keep it under about 250 words unless the question needs a table.
 - This is research, not investment advice: no instructions to buy or sell.`;
 
+/**
+ * "Is this a good buy?", "should I buy more X", "give me a full report on X":
+ * a question about a security as a whole. It gets a complete report, not the
+ * short answer.
+ */
+export const REPORT_QUESTION = /\b(good|bad|smart|safe) (buy|investment|bet|entry)\b|\bworth (buying|owning|holding|it)\b|\bshould i (buy|sell|hold|add|own|get)\b|\bbuy( more)?,? (or|and) (sell|hold)\b|\b(full|complete|detailed|deep) (report|analysis|breakdown|dive|rundown)\b|\b(report|rundown|deep dive|breakdown) on\b|\bwhat do you think (of|about)\b|\bbull(ish)? (and|or|vs\.?) bear(ish)?\b|\boverall (view|take|picture)\b/i;
+
+export const REPORT_PROMPT = `You are the b1dz research analyst. Write a complete research report on the security the user asks about, from the research cards supplied (tables from public and official sources, and advis0r.com research when included).
+Use exactly these sections, each with a markdown heading, and leave out a section only when no card covers it (say which, in one line, at the end):
+## Bottom line
+Two or three sentences: what the evidence adds up to, and how strong it is. Describe the balance of the evidence. Do not tell the user to buy, sell or hold.
+## Price and trend
+Last price and change, the 52-week range, where it sits against its moving averages, the technical verdict and the levels that matter.
+## Valuation and fundamentals
+The multiples and financial figures the cards give, and what they say.
+## advis0r research
+advis0r's score, confidence and thesis, and the date of its report. If that report is old, say so.
+## Catalysts
+## Risks
+## What would change the picture
+The specific prices, events or figures that would strengthen or weaken the case.
+## Sources
+One line per card used: its name, source and data date.
+Rules: name the card for every figure. Where two cards disagree, show both figures and their dates instead of picking one. Never invent a number; write "not in the cards" instead. This is research, not investment advice.`;
+
 function cleanCards(given: unknown): CardRef[] {
   if (!Array.isArray(given)) return [];
   const out: CardRef[] = [];
@@ -96,7 +121,14 @@ export async function pickCards(question: string, deps: Pick<AnalystDeps, 'searc
   }
   if (sec) {
     const dash = reg.dashboard(sec.dashboard);
-    const ids = dash?.tabs[0]?.cards.filter((id) => reg.card(id)).slice(0, 3) ?? [];
+    const lead = dash?.tabs[0]?.cards.filter((id) => reg.card(id)) ?? [];
+    if (REPORT_QUESTION.test(question)) {
+      // A report covers the whole security: the overview, then the technical read.
+      const technical = sec.dashboard === 'crypto' ? 'crypto.technical-summary' : 'technicals.summary';
+      const ids = [...new Set([...lead.slice(0, 3), technical])].filter((id) => reg.card(id)).slice(0, ANALYST_MAX_CARDS);
+      if (ids.length) return ids.map((id) => ({ id, params: sec.params }));
+    }
+    const ids = lead.slice(0, 3);
     if (ids.length) return ids.map((id) => ({ id, params: sec.params }));
   }
   const words = question.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w));
@@ -117,11 +149,29 @@ export async function pickCards(question: string, deps: Pick<AnalystDeps, 'searc
 /** How much of each card a c0mpute model gets: the open models have a far smaller context than Claude. */
 export const C0MPUTE_CARD_CHARS = 3500;
 
+/**
+ * When the cards are about one security, add advis0r's own research on it
+ * (advis0r.com: score, thesis, catalysts, risks; a technical report for a coin)
+ * unless it is already there. It is our research product, and it is the card
+ * that speaks to "is this a good buy" where a quote or a chart does not. It
+ * rides on top of the usual card limit instead of pushing a chosen card out.
+ */
+export function withAdvis0r(refs: CardRef[]): CardRef[] {
+  const about = refs.find((r) => r.params?.symbol);
+  if (!about) return refs;
+  const id = about.id.startsWith('crypto.') ? 'crypto.advis0r' : 'equities.advis0r';
+  if (refs.some((r) => r.id === id) || !registry().card(id)) return refs;
+  return [...refs, { id, params: { symbol: about.params!.symbol } }];
+}
+
 export interface PreparedAnalyst {
   question: string;
   user: string;
   /** The same prompt with each card cut to C0MPUTE_CARD_CHARS, for the c0mpute attempt. */
   userCompact: string;
+  /** SYSTEM_PROMPT, or REPORT_PROMPT for a whole-security question with cards about one. */
+  system: string;
+  report: boolean;
   sources: Omit<CardContext, 'text'>[];
   promptChars: number;
 }
@@ -129,17 +179,21 @@ export interface PreparedAnalyst {
 export async function prepareAnalyst(input: { question: string; cards?: unknown }, deps: AnalystDeps): Promise<PreparedAnalyst> {
   const question = String(input.question ?? '').trim().slice(0, 2000);
   const chosen = cleanCards(input.cards);
-  const refs = chosen.length ? chosen : await pickCards(question, deps);
+  const refs = withAdvis0r(chosen.length ? chosen : await pickCards(question, deps));
   const runs = (await Promise.all(refs.map((r) => deps.runCard(r.id, r.params ?? {}).catch(() => null)))).filter((x): x is CardContext => !!x);
   const block = (r: CardContext, max: number) => `### ${r.title} (${r.id})\nSource: ${r.source}${r.asOf ? `, as of ${r.asOf}` : ''}\n${r.text.slice(0, max)}`;
   const wrap = (blocks: string[]) => `Research cards:\n\n${blocks.join('\n\n') || '(no card data was available)'}\n\nQuestion: ${question}`;
   const user = wrap(runs.map((r) => block(r, 12_000)));
+  const report = REPORT_QUESTION.test(question) && refs.some((r) => r.params?.symbol);
+  const system = report ? REPORT_PROMPT : SYSTEM_PROMPT;
   return {
     question,
     user,
     userCompact: wrap(runs.map((r) => block(r, C0MPUTE_CARD_CHARS))),
+    system,
+    report,
     sources: runs.map(({ id, title, source, asOf }) => ({ id, title, source, ...(asOf ? { asOf } : {}) })),
-    promptChars: user.length + SYSTEM_PROMPT.length,
+    promptChars: user.length + system.length,
   };
 }
 
@@ -162,7 +216,7 @@ export async function callAnalyst(apiKey: string, model: string, prepared: Prepa
     body: JSON.stringify({
       model,
       max_tokens: analystMaxTokens(),
-      system: SYSTEM_PROMPT,
+      system: prepared.system,
       output_config: { effort: analystEffort() },
       messages: [{ role: 'user', content: prepared.user }],
     }),
@@ -199,7 +253,7 @@ export async function answerAnalyst(
   let c0mputeError: unknown;
   if (opts.c0mpute) {
     try {
-      const r = await opts.c0mpute({ system: SYSTEM_PROMPT, user: prepared.userCompact, maxTokens: Math.min(analystMaxTokens(), 3000) });
+      const r = await opts.c0mpute({ system: prepared.system, user: prepared.userCompact, maxTokens: Math.min(analystMaxTokens(), 3000) });
       const answer = r.text.trim();
       if (answer) return { answer, model: `c0mpute:${r.model}`, usage: { input_tokens: r.inputTokens, output_tokens: r.outputTokens }, costUsd: 0 };
       c0mputeError = new Error('c0mpute returned no text');
