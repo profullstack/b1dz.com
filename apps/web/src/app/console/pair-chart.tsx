@@ -104,6 +104,7 @@ export function PairChart({
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const initialRangeSet = useRef(false);
   // ISeriesMarkersPluginApi uses the generic Time type internally; the cast
   // to UTCTimestamp is safe because we only supply UTCTimestamp values.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -167,6 +168,7 @@ export function PairChart({
 
   // A console without an account price stream refreshes public candles once a minute.
   useEffect(() => {
+    initialRangeSet.current = false;
     if (!pair || !exchange) {
       setBars([]);
       setFeedStatus('idle');
@@ -231,11 +233,12 @@ export function PairChart({
   useEffect(() => {
     candleSeriesRef.current?.setData(toCandleData(bars));
     volumeSeriesRef.current?.setData(toVolumeData(bars));
-    if (bars.length > 0) {
+    if (bars.length > 0 && !initialRangeSet.current) {
       const visibleCount = Math.min(120, bars.length);
       const from = bars.length - visibleCount;
       const to = bars.length - 1;
       chartRef.current?.timeScale().setVisibleLogicalRange({ from, to });
+      initialRangeSet.current = true;
     }
   }, [bars]);
 
