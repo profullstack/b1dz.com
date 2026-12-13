@@ -1,8 +1,8 @@
 import type { NextRequest } from 'next/server';
 import { authenticate, unauthorized } from '@/lib/api-auth';
 import { getAstraInstall, hasAstraAccess } from '@/lib/astra-trading';
-import { ASTRA_PAPER_PRESETS } from '@/lib/astra-paper';
-import { PaperConflict, paperPortfolios, updatePaperPortfolio } from '@/lib/astra-paper-store';
+import { ASTRA_PAPER_PRESETS } from '@b1dz/core/astra-paper';
+import { PaperConflict, paperPortfolios, updatePaperPortfolio } from '@b1dz/storage-supabase/astra-paper';
 
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store' };
@@ -15,9 +15,9 @@ async function handle(req: NextRequest, write: boolean) {
       return Response.json({ error: 'Astra Trading access required' }, { status: 403, headers });
     }
 
-    if (!write) return Response.json(await paperPortfolios(auth.client, auth.userId, false), { headers });
+    if (!write) return Response.json(await paperPortfolios(auth.client, auth.userId), { headers });
     const body = await req.json().catch(() => null) as { action?: unknown; strategy?: unknown } | null;
-    if (body?.action === 'sync') return Response.json(await paperPortfolios(auth.client, auth.userId, true), { headers });
+    if (body?.action === 'sync') return Response.json(await paperPortfolios(auth.client, auth.userId), { headers });
     const preset = ASTRA_PAPER_PRESETS.find(({ id }) => id === body?.strategy);
     if (!preset || (body?.action !== 'enable' && body?.action !== 'pause')) {
       return Response.json({ error: 'Choose a strategy and an action' }, { status: 400, headers });

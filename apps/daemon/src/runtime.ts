@@ -27,6 +27,7 @@ import { SOURCES } from './registry.js';
 import { loadUserConfigState, applyEnvOverlay } from './user-config.js';
 import { unlockStore } from './unlock-store.js';
 import { startWsBootstrap, stopWsBootstrap } from './ws-bootstrap.js';
+import { startAstraPaperAgents } from './astra-paper-agents.js';
 
 interface ScheduledTick {
   userId: string;
@@ -47,6 +48,7 @@ export class DaemonRuntime {
   private supabase: SupabaseClient;
   private scheduled = new Map<string, ScheduledTick>();
   private discoverTimer: ReturnType<typeof setInterval> | null = null;
+  private stopPaperAgents: (() => void) | null = null;
   private stopping = false;
   /** Last DB upsert time per `${userId}::${sourceId}` — used to throttle
    *  the source_state writes that were blowing out the Supabase Disk IO
@@ -74,6 +76,7 @@ export class DaemonRuntime {
     await startWsBootstrap().catch((e) => {
       console.error(`b1dzd: ws-bootstrap failed: ${(e as Error).message}`);
     });
+    this.stopPaperAgents = startAstraPaperAgents(this.supabase);
     await this.discover();
     this.discoverTimer = setInterval(() => { void this.discover(); }, discoverIntervalMs);
     console.log('b1dzd: ready');
@@ -308,6 +311,7 @@ export class DaemonRuntime {
 
   async stop() {
     this.stopping = true;
+    this.stopPaperAgents?.();
     unlockStore.lockAll();
     stopWsBootstrap();
     if (this.discoverTimer) clearInterval(this.discoverTimer);
