@@ -7,6 +7,8 @@
 import type { NextRequest } from 'next/server';
 import { PLUGIN_CATALOG } from '@b1dz/core';
 import { authenticate, unauthorized } from '@/lib/api-auth';
+import { astraWaiverUntil } from '@/lib/astra-offer';
+import { ASTRA_TRADING_PLUGIN_ID } from '@b1dz/core/catalog';
 import { createAdminSupabase } from '@/lib/supabase';
 import { coinpayConfigured, createCheckoutForPlugin } from '@/lib/coinpay-client';
 
@@ -53,6 +55,10 @@ export async function POST(req: NextRequest) {
     .maybeSingle();
   if (existing.error) return Response.json({ error: existing.error.message }, { status: 500 });
   if (!existing.data) return Response.json({ error: 'plugin not installed; use /api/store/install first' }, { status: 404 });
+
+  if (pluginId === ASTRA_TRADING_PLUGIN_ID && await astraWaiverUntil(auth.userId)) {
+    return Response.json({ error: 'Your newsletter subscription already covers access.' }, { status: 409 });
+  }
 
   if (!coinpayConfigured()) {
     return Response.json({ error: 'Coinpay payment processor not configured on this server' }, { status: 503 });

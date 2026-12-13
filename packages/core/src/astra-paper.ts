@@ -40,6 +40,7 @@ export interface PaperPortfolio {
   fills: PaperFill[];
   lastSignalDay: number | null;
   agent?: PaperAgentStatus;
+  lastAlertTargets?: PairValues;
 }
 
 interface DailyClose { ts: number; close: number }

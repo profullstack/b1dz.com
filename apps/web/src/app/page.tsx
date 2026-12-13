@@ -177,6 +177,7 @@ export default async function LandingPage() {
         <div className="flex items-center gap-4">
           <Link href="/terminal" className="text-sm text-zinc-400 hover:text-zinc-200 transition">Terminal</Link>
           <Link href="/store" className="text-sm text-zinc-400 hover:text-zinc-200 transition">Store</Link>
+          <Link href="/astra-trading" className="text-sm text-zinc-400 hover:text-zinc-200 transition">Trading agents</Link>
           <Link href="/advisor" className="text-sm text-zinc-400 hover:text-zinc-200 transition">Advisor</Link>
           {user ? (
             <>

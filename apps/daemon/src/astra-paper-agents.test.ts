@@ -7,7 +7,7 @@ vi.mock('@b1dz/source-crypto-trade', () => ({ fetchHistoricalCandles: vi.fn() })
 vi.mock('@b1dz/storage-supabase/astra-paper', () => ({
   activePaperPortfolioPages: mocks.rows,
   paperEntitledUsers: mocks.entitled,
-  savePaperPortfolio: mocks.save,
+  commitPaperCheck: mocks.save,
   PaperConflict: class extends Error {},
 }));
 
@@ -33,10 +33,10 @@ describe('background paper agents', () => {
 
     await expect(checkAstraPaperAgents(db, prices, now)).resolves.toBe(1);
     expect(prices).toHaveBeenCalledTimes(1);
-    expect(mocks.save).toHaveBeenCalledWith(db, 'active', 'crypto-trend', expect.objectContaining({
+    expect(mocks.save).toHaveBeenCalledWith(db, active, expect.objectContaining({
       enabled: true, fillCount: 1, agent: expect.objectContaining({ checkedAt: now, targets: { 'BTC-USD': 0.5, 'ETH-USD': 0 } }),
-    }), active);
-    expect(mocks.save).toHaveBeenCalledWith(db, 'expired', 'crypto-trend', expect.objectContaining({ enabled: false, fillCount: 0 }), expired);
+    }), expect.arrayContaining([expect.objectContaining({ title: '50-day Crypto Trend recorded 1 paper fill' })]));
+    expect(mocks.save).toHaveBeenCalledWith(db, expired, expect.objectContaining({ enabled: false, fillCount: 0 }), expect.arrayContaining([expect.objectContaining({ title: '50-day Crypto Trend paused' })]));
   });
 
   it('does not overwrite a portfolio that pauses during a check', async () => {

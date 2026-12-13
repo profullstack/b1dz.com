@@ -5,6 +5,9 @@ import Markdown, { defaultUrlTransform } from 'react-markdown';
 import rehypeSlug from 'rehype-slug';
 import remarkGfm from 'remark-gfm';
 import { ASTRA_TRADING_PLUGIN_ID, PLUGIN_CATALOG } from '@b1dz/core/catalog';
+import { InboxBell } from '@/components/inbox-bell';
+import { astraWaiverUntil, getAstraOffer } from '@/lib/astra-offer';
+import { AstraAlertSettings } from './alert-settings';
 import { SiteFooter } from '@/components/site-footer';
 import { createServerSupabase } from '@/lib/supabase';
 import { coinpayConfigured } from '@/lib/coinpay-client';
@@ -20,7 +23,7 @@ import { AstraPaperDesk } from './paper-desk';
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Astra Trading on b1dz',
-  description: 'Study systematic trading in b1dz with a guided course, strategy library and Python backtests.',
+  description: 'Run automated BTC and ETH paper trading agents with Kraken prices, portfolio tracking and activity alerts in b1dz.',
   alternates: { canonical: ASTRA_TRADING_PATH },
 };
 
@@ -48,10 +51,15 @@ export default async function AstraTradingPage({ searchParams }: {
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   const installed = user ? await getAstraInstall(supabase, user.id) : null;
-  const hasAccess = hasAstraAccess(installed);
+  const [offer, waiver] = user ? await Promise.all([
+    getAstraOffer(user.id, !!installed).catch(() => null),
+    astraWaiverUntil(user.id).catch(() => null),
+  ]) : [null, null];
+  const waived = !!waiver;
+  const hasAccess = hasAstraAccess(installed) || waived;
   const lesson = typeof query.lesson === 'string' ? query.lesson : ASTRA_LEARNING_PATH;
   const showBacktests = query.view === 'backtests';
-  const showPaper = query.view === 'paper';
+  const showPaper = query.view === 'paper' || (!query.lesson && !query.view);
   const activeHref = showPaper ? paperHref : showBacktests ? backtestHref : astraLessonHref(lesson);
   const returnTo = showPaper ? paperHref : ASTRA_TRADING_PATH;
 
@@ -62,7 +70,8 @@ export default async function AstraTradingPage({ searchParams }: {
       <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
         <nav className="flex items-center justify-between gap-4 text-sm" aria-label="b1dz">
           <Link href="/" className="font-bold text-orange-400">b1dz</Link>
-          <div className="flex gap-5">
+          <div className="flex items-center gap-5">
+            {user && <InboxBell />}
             <Link href="/store#research" className={linkClass}>Plugin Store</Link>
             {!user && <Link href={`/login?next=${encodeURIComponent(returnTo)}`} className={linkClass}>Sign in</Link>}
           </div>
@@ -73,12 +82,23 @@ export default async function AstraTradingPage({ searchParams }: {
           <p className="mt-3 max-w-2xl text-zinc-300">{entry.manifest.description}</p>
           <div className="squircle mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3">
             <p className="text-sm text-zinc-300">
-              <strong className="text-zinc-100">{entry.trialDays}-day free trial, then ${price}/month</strong>
-              <span className="mt-1 block">Start without payment details. Access expires unless you pay through CoinPay.</span>
+              <strong className="text-zinc-100">
+                {offer === 'newsletter' ? `${entry.trialDays}-day free trial. Monthly fee waived with an active newsletter subscription.`
+                  : !user && process.env.ASTRA_OFFER_EXPERIMENT === '1' ? `${entry.trialDays}-day free trial` : `${entry.trialDays}-day free trial, then $${price}/month`}
+              </strong>
+              <span className="mt-1 block">
+                {offer === 'newsletter' ? `Standard price is $${price}/month without the waiver. No automatic charges.`
+                  : 'Start without payment details. Renew through CoinPay to continue after the trial.'}
+              </span>
             </p>
-            <InstallButton entry={entry} loggedIn={!!user} installed={installed} coinpayConfigured={coinpayConfigured()} returnTo={returnTo} />
+            {waived ? <span className="text-sm font-medium text-emerald-300">Newsletter access active</span>
+              : <InstallButton entry={entry} loggedIn={!!user} installed={installed} coinpayConfigured={coinpayConfigured()} returnTo={returnTo} />}
           </div>
         </header>
+
+        {user && (offer === 'newsletter' || hasAccess) && (
+          <AstraAlertSettings newsletter={offer === 'newsletter'} waived={waived} alerts={hasAccess} />
+        )}
 
         {hasAccess ? (
           <section className="mt-8" aria-label="Astra Trading library">
