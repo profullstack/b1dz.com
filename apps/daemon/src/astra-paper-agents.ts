@@ -8,6 +8,7 @@ import {
   activePaperPortfolioPages, commitPaperCheck, PaperConflict, paperEntitledUsers,
 } from '@b1dz/storage-supabase/astra-paper';
 
+import { checkAstraBrokerAutomation } from './astra-broker-worker.js';
 import { deliverAstraAlerts } from './astra-alert-delivery.js';
 import { paperCheckAlerts } from './astra-paper-alerts.js';
 
@@ -76,6 +77,7 @@ export function startAstraPaperAgents(db: SupabaseClient) {
     try {
       const checked = await checkAstraPaperAgents(db, loadMarket);
       if (checked) console.log(`[astra-paper] checked ${checked} paper agent(s)`);
+      await checkAstraBrokerAutomation(db, loadMarket).catch((error) => console.warn('[astra-broker] check unavailable:', (error as Error).message));
       await deliverAstraAlerts(db);
     } catch (error) {
       console.error(`[astra-paper] scan failed: ${(error as Error).message}`);
