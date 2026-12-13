@@ -53,6 +53,7 @@ export default async function AstraTradingPage({ searchParams }: {
   const showBacktests = query.view === 'backtests';
   const showPaper = query.view === 'paper';
   const activeHref = showPaper ? paperHref : showBacktests ? backtestHref : astraLessonHref(lesson);
+  const returnTo = showPaper ? paperHref : ASTRA_TRADING_PATH;
 
   if (hasAccess && !showBacktests && !showPaper && !isAstraLesson(lesson)) notFound();
 
@@ -63,7 +64,7 @@ export default async function AstraTradingPage({ searchParams }: {
           <Link href="/" className="font-bold text-orange-400">b1dz</Link>
           <div className="flex gap-5">
             <Link href="/store#research" className={linkClass}>Plugin Store</Link>
-            {!user && <Link href={`/login?next=${ASTRA_TRADING_PATH}`} className={linkClass}>Sign in</Link>}
+            {!user && <Link href={`/login?next=${encodeURIComponent(returnTo)}`} className={linkClass}>Sign in</Link>}
           </div>
         </nav>
 
@@ -75,7 +76,7 @@ export default async function AstraTradingPage({ searchParams }: {
               <strong className="text-zinc-100">{entry.trialDays}-day free trial, then ${price}/month</strong>
               <span className="mt-1 block">Start without payment details. Access expires unless you pay through CoinPay.</span>
             </p>
-            <InstallButton entry={entry} loggedIn={!!user} installed={installed} coinpayConfigured={coinpayConfigured()} returnTo={ASTRA_TRADING_PATH} />
+            <InstallButton entry={entry} loggedIn={!!user} installed={installed} coinpayConfigured={coinpayConfigured()} returnTo={returnTo} />
           </div>
         </header>
 
@@ -89,7 +90,7 @@ export default async function AstraTradingPage({ searchParams }: {
             </nav>
             {showPaper ? <AstraPaperDesk /> : showBacktests ? <AstraBacktests /> : <AstraLesson lesson={lesson} />}
           </section>
-        ) : showPaper && <p className="mt-6 text-sm text-zinc-400">Start your trial to enable paper strategies.</p>}
+        ) : showPaper && <p className="mt-6 text-sm text-zinc-400">{installed ? 'Renew access to enable paper strategies.' : 'Start your trial to enable paper strategies.'}</p>}
 
         <footer className="mt-10 space-y-2 border-t border-zinc-800 pt-4 text-sm text-zinc-400">
           <p>For education and research. Simulated results do not predict live performance.</p>
