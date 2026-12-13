@@ -78,7 +78,7 @@ const EMPTY_BUNDLE: SourceStateBundle = {
   loading: true, lastFetched: null, error: null,
 };
 
-export function useSourceState(): SourceStateBundle {
+export function useSourceState(signedInUserId?: string): SourceStateBundle {
   // Start empty (no synchronous hydrate from a global key) so one account never
   // paints another account's cached metrics.
   const [bundle, setBundle] = useState<SourceStateBundle>(EMPTY_BUNDLE);
@@ -95,13 +95,15 @@ export function useSourceState(): SourceStateBundle {
       try { window.localStorage.removeItem(LEGACY_LS_KEY); } catch { /* ignore */ }
 
       // Resolve the signed-in user so the cache is scoped to this account.
-      let userId: string | null = null;
-      try {
-        const { data } = await createBrowserSupabase().auth.getUser();
-        userId = data.user?.id ?? null;
-      } catch { /* unauthenticated */ }
+      let userId = signedInUserId ?? null;
+      if (!userId) {
+        try {
+          const { data } = await createBrowserSupabase().auth.getUser();
+          userId = data.user?.id ?? null;
+        } catch { /* unauthenticated */ }
+      }
       if (cancelled) return;
-      if (!userId) { setBundle((prev) => ({ ...prev, loading: false })); return; }
+      if (!userId) { setBundle({ ...EMPTY_BUNDLE, loading: false }); return; }
 
       const seed = readLs(userId);
       stateRef.current = {
@@ -114,7 +116,7 @@ export function useSourceState(): SourceStateBundle {
       if (seed) {
         setBundle({ ...stateRef.current, loading: false, lastFetched: seed.savedAt, error: null });
       } else {
-        setBundle((prev) => ({ ...prev, loading: false }));
+        setBundle(EMPTY_BUNDLE);
       }
 
       const patch = <K extends keyof typeof stateRef.current>(
@@ -133,6 +135,7 @@ export function useSourceState(): SourceStateBundle {
       };
 
       es = new EventSource('/api/stream');
+      es.onopen = () => setBundle((prev) => ({ ...prev, loading: false, error: null }));
 
     es.addEventListener('state:arb', (e: MessageEvent) => {
       try { patch('arb', JSON.parse(e.data) as ArbState); } catch {}
@@ -153,7 +156,7 @@ export function useSourceState(): SourceStateBundle {
       es.onerror = () => {
         setBundle((prev) => {
           if (prev.lastFetched !== null) return prev;
-          return { ...prev, error: 'stream error — reconnecting' };
+          return { ...prev, loading: false, error: 'Live stream reconnecting…' };
         });
       };
     })();
@@ -162,7 +165,7 @@ export function useSourceState(): SourceStateBundle {
       cancelled = true;
       es?.close();
     };
-  }, []);
+  }, [signedInUserId]);
 
   return bundle;
 }

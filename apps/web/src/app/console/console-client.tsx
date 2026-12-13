@@ -12,8 +12,8 @@ import { FooterTabs } from './footer-tabs';
 import { ChartsPanel } from './charts-panel';
 import { TickerProvider } from '@/components/ticker/ticker';
 
-export function ConsoleClient() {
-  const bundle = useSourceState();
+export function ConsoleClient({ userId }: { userId: string }) {
+  const bundle = useSourceState(userId);
   const [bump, setBump] = useState(0);
   const onMutate = useCallback(() => setBump((b) => b + 1), []);
 

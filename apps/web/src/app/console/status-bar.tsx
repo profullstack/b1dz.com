@@ -66,9 +66,12 @@ export function StatusBar({ arb, trade, settings, loading, onMutate }: Props) {
   const arbLastTickMs = arb?.daemon?.lastTickAt ? new Date(arb.daemon.lastTickAt).getTime() : 0;
   const tradeLastTickMsForOnline = trade?.daemon?.lastTickAt ? new Date(trade.daemon.lastTickAt).getTime() : 0;
   const freshestTickMs = Math.max(arbLastTickMs, tradeLastTickMsForOnline);
+  const hasDaemonState = !!(arb?.daemon || trade?.daemon);
   const daemonOnline = freshestTickMs > 0 && (Date.now() - freshestTickMs) < 60_000;
   const daemonVer = arb?.daemon?.version ?? trade?.daemon?.version ?? '?';
   const lockedDaemon = [trade?.daemon, arb?.daemon].find((d) => d?.status === 'locked');
+  const daemonTone = !hasDaemonState ? 'text-zinc-400' : daemonOnline ? 'text-emerald-400' : 'text-red-400';
+  const daemonDot = !hasDaemonState ? 'bg-zinc-500' : daemonOnline ? 'bg-emerald-400' : 'bg-red-400';
 
   const daemonLimitPct = ts?.dailyLossLimitPct ?? 5;
   const tradingEnabled = settings?.tradingEnabled ?? null;
@@ -109,10 +112,10 @@ export function StatusBar({ arb, trade, settings, loading, onMutate }: Props) {
     <div className="sticky top-0 z-20 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2 font-mono text-xs">
         <span className="text-zinc-300">b1dz</span>
-        <span className="text-zinc-500">daemon:v{daemonVer}</span>
-        <span className={`flex items-center gap-1 ${daemonOnline ? 'text-emerald-400' : 'text-red-400'}`}>
-          <span className={`inline-block h-2 w-2 rounded-full ${daemonOnline ? 'bg-emerald-400' : 'bg-red-400'}`} />
-          {daemonOnline ? 'online' : 'offline'}
+        {hasDaemonState && <span className="text-zinc-500">daemon:v{daemonVer}</span>}
+        <span role="status" className={`flex items-center gap-1 ${daemonTone}`}>
+          <span className={`inline-block h-2 w-2 rounded-full ${daemonDot}`} />
+          {hasDaemonState ? (daemonOnline ? 'online' : 'offline') : loading ? 'Connecting…' : 'No live trading data'}
         </span>
         {lockedDaemon && (
           <a href="/settings" className="rounded border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-amber-300 hover:bg-amber-500/20" title={lockedDaemon.lockReason ?? 'locked: unlock to resume'}>
@@ -148,9 +151,6 @@ export function StatusBar({ arb, trade, settings, loading, onMutate }: Props) {
           <span className="text-zinc-500">daily-limit:{daemonLimitPct.toFixed(1)}%</span>
         )}
 
-        {fresh.isLoading && (
-          <span className="rounded bg-white px-2 py-0.5 text-black">loading…</span>
-        )}
         {fresh.isStale && (
           <span className="rounded bg-yellow-400 px-2 py-0.5 text-black">stale {fresh.staleSec}s</span>
         )}

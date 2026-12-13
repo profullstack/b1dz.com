@@ -211,7 +211,8 @@ export async function GET(req: NextRequest) {
         }
       };
 
-      // First push immediately so the UI doesn't blank on connect.
+      // Flush the SSE response even for an account with no runtime state.
+      controller.enqueue(ssePing());
       void tick();
       timer = setInterval(() => { void tick(); }, POLL_MS);
 
@@ -235,7 +236,7 @@ export async function GET(req: NextRequest) {
   return new Response(stream, {
     headers: {
       'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache, no-transform',
+      'Cache-Control': 'private, no-store, no-transform',
       'Connection': 'keep-alive',
       // Vercel / Railway: disable response buffering so events flush immediately.
       'X-Accel-Buffering': 'no',
