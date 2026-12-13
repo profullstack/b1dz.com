@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@profullstack/modern-css/modern.css";
 
 :root {
   color-scheme: dark;

@@ -123,6 +123,14 @@ describe('handleCoinPayEvent', () => {
     expect(m.installs.get(`${USER}:arb-pro`)?.paid_until).toBe('2026-11-20T00:00:00.000Z');
   });
 
+  it('retains the full free trial when a manual renewal is paid early', async () => {
+    const invoice = { ...sessionInvoice(), plugin_id: 'astra-trading' };
+    const m = memoryStore([invoice]);
+    m.installs.set(`${USER}:astra-trading`, { paid_until: '2026-11-20T00:00:00.000Z', version: '1.0.0' });
+    const r = await handleCoinPayEvent(m.store, readCoinPayEvent(nested('payment.confirmed', 'confirmed')), new Date('2026-11-01T00:00:00Z'));
+    expect(r.paidUntil).toBe('2026-12-20T00:00:00.000Z');
+  });
+
   it('settles by metadata.invoice_id when the session id is absent', async () => {
     const m = memoryStore([sessionInvoice()]);
     const r = await handleCoinPayEvent(m.store, readCoinPayEvent(nested('payment.confirmed', 'confirmed', { checkout_session_id: undefined })));

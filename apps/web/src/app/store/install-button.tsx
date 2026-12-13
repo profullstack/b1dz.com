@@ -10,9 +10,10 @@ interface Props {
   loggedIn: boolean;
   installed: { paid_until: string | null; status: string } | null;
   coinpayConfigured: boolean;
+  returnTo?: string;
 }
 
-export function InstallButton({ entry, loggedIn, installed, coinpayConfigured }: Props) {
+export function InstallButton({ entry, loggedIn, installed, coinpayConfigured, returnTo = '/store' }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -23,19 +24,22 @@ export function InstallButton({ entry, loggedIn, installed, coinpayConfigured }:
   }
 
   if (!loggedIn) {
-    return <Link href="/signup" className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-300 hover:border-orange-500 hover:text-orange-300 transition">Sign up to install</Link>;
+    const signupHref = entry.trialDays ? `/signup?next=${encodeURIComponent(returnTo)}` : '/signup';
+    return <Link href={signupHref} className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-300 hover:border-orange-500 hover:text-orange-300 transition">{entry.trialDays ? 'Sign up for the trial' : 'Sign up to install'}</Link>;
   }
 
   const isFree = entry.pricing.model === 'free';
   const isRevshare = entry.pricing.model === 'revshare';
   const paidUntilMs = installed?.paid_until ? new Date(installed.paid_until).getTime() : null;
-  const isActive = !!installed && installed.status === 'active' && (paidUntilMs == null || paidUntilMs > Date.now());
+  const isActive = !!installed && installed.status === 'active' && (
+    paidUntilMs == null ? !entry.trialDays : paidUntilMs > Date.now()
+  );
   const isExpired = !!installed && paidUntilMs != null && paidUntilMs <= Date.now();
 
-  async function doInstall(mode: 'install' | 'renew') {
+  async function doInstall(mode: 'install' | 'renew' | 'enable') {
     setBusy(true); setError(null);
     try {
-      const path = mode === 'renew' ? '/api/store/renew' : '/api/store/install';
+      const path = `/api/store/${mode}`;
       const body: Record<string, unknown> = { pluginId: entry.manifest.id };
       const res = await fetch(path, {
         method: 'POST',
@@ -43,8 +47,9 @@ export function InstallButton({ entry, loggedIn, installed, coinpayConfigured }:
         body: JSON.stringify(body),
       });
       if (!res.ok) {
-        const txt = await res.text().catch(() => '');
-        throw new Error(`${res.status}: ${txt.slice(0, 200)}`);
+        const failure = await res.json().catch(() => null) as { error?: string } | null;
+        if (entry.trialDays && res.status === 409) router.refresh();
+        throw new Error(failure?.error || `Request failed (${res.status}).`);
       }
       const data = await res.json() as { invoice?: { invoiceId: string; checkoutUrl?: string }; installed?: boolean };
       if (data.invoice?.checkoutUrl) {
@@ -140,7 +145,7 @@ export function InstallButton({ entry, loggedIn, installed, coinpayConfigured }:
     return (
       <div className="relative flex items-center gap-2">
         <span className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-300">
-          Active until {expiresLabel}
+          {entry.trialDays ? 'Access until' : 'Active until'} {expiresLabel}
         </span>
         <button
           onClick={() => setShowPay(showPay === 'renew' ? null : 'renew')}
@@ -153,7 +158,7 @@ export function InstallButton({ entry, loggedIn, installed, coinpayConfigured }:
     );
   }
 
-  if (isExpired) {
+  if (isExpired || (entry.trialDays && installed && !paidUntilMs)) {
     return (
       <div className="relative">
         <button
@@ -163,6 +168,22 @@ export function InstallButton({ entry, loggedIn, installed, coinpayConfigured }:
           Expired: renew
         </button>
         {showPay === 'renew' && renderPayModal('renew')}
+      </div>
+    );
+  }
+
+  if (entry.trialDays) {
+    const mode = installed ? 'enable' : 'install';
+    return (
+      <div className="flex flex-col items-end gap-1.5">
+        <button
+          onClick={() => { void doInstall(mode); }}
+          disabled={busy}
+          className="rounded-lg bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-black font-medium px-3 py-1.5 text-xs disabled:opacity-50 transition"
+        >
+          {busy ? 'Working…' : installed ? 'Resume access' : `Start ${entry.trialDays}-day free trial`}
+        </button>
+        {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
       </div>
     );
   }

@@ -10,12 +10,14 @@
  */
 import {
   configSchemaFromFieldSpec,
-  type CatalogEntry,
+  type CatalogEntry as PluginStoreEntry,
   type PluginFieldSpec,
   type PluginManifest,
 } from '@profullstack/pluginstore';
 
-export type { CatalogEntry } from '@profullstack/pluginstore';
+export type CatalogEntry = PluginStoreEntry & { trialDays?: number };
+
+export const ASTRA_TRADING_PLUGIN_ID = 'astra-trading';
 
 const V = '0.3.10';
 
@@ -552,6 +554,22 @@ export const PLUGIN_CATALOG: CatalogEntry[] = [
       author: 'Profullstack',
       description: 'Six finance commands (/analyze, /cashflow, /runway, /pnl, /spend, /forecast) that work from the figures or CSV you paste and, if you choose, your b1dz trading P&L, balances and recent trades. Each answer validates the data, shows its arithmetic and runs on open models on the c0mpute network. Analysis, not financial, tax or legal advice.',
       capabilities: ['advisor:finance', 'data:csv', 'data:b1dz-account', 'runs-on:c0mpute', 'surface:web', 'surface:cli', 'surface:mcp', 'surface:api'],
+    },
+  },
+  {
+    status: 'ready',
+    pricing: { model: 'subscription', usdPerMonth: 199 },
+    trialDays: 30,
+    tagline: 'A quantitative trading course and backtest library in b1dz.',
+    config_notes: 'Open the Astra Trading library from the store.',
+    manifest: {
+      id: ASTRA_TRADING_PLUGIN_ID,
+      kind: 'module',
+      version: '1.0.0',
+      name: 'Astra Trading',
+      author: 'Profullstack and @MAXdeg0',
+      description: 'Follow a 30-day study plan, browse 44 strategy guides and research workflows, and compare example runs for 13 downloadable Python backtests.',
+      capabilities: ['research', 'backtesting', 'education'],
     },
   },
 ];
