@@ -6,6 +6,9 @@ import { PairChart, type TradeMarkerInput } from './pair-chart';
 import { useChartPin } from '@/lib/chart-pinner';
 
 const CYCLE_MS = 30_000;
+const DEFAULT_PAIRS = ['BTC-USD', 'ETH-USD'];
+const DEFAULT_EXCHANGES = ['kraken'];
+const NO_PRICES: NonNullable<ArbState['prices']> = [];
 
 const OHLC_EXCHANGES = new Set(['coinbase', 'kraken', 'binance-us', 'binanceus', 'gemini']);
 
@@ -29,7 +32,8 @@ function parseElapsedMs(elapsed: string): number {
 }
 
 export function ChartsPanel({ arb, trade }: ChartsPanelProps) {
-  const prices = arb?.prices ?? [];
+  const prices = arb?.prices ?? NO_PRICES;
+  const hasDaemonPrices = prices.length > 0;
   const closedTrades = trade?.tradeState?.closedTrades ?? [];
   const livePositions = trade?.tradeStatus?.positions
     ?? (trade?.tradeStatus?.position ? [{ exchange: 'kraken', ...trade.tradeStatus.position }] : []);
@@ -50,11 +54,11 @@ export function ChartsPanel({ arb, trade }: ChartsPanelProps) {
     return out;
   };
   const pairs = useMemo(
-    () => Array.from(new Set(prices.map((row) => row.pair))).sort(),
+    () => prices.length ? [...new Set(prices.map((row) => row.pair))].sort() : DEFAULT_PAIRS,
     [prices],
   );
   const exchanges = useMemo(
-    () => Array.from(new Set(prices.map((row) => row.exchange))).sort(),
+    () => prices.length ? [...new Set(prices.map((row) => row.exchange))].sort() : DEFAULT_EXCHANGES,
     [prices],
   );
 
@@ -88,6 +92,7 @@ export function ChartsPanel({ arb, trade }: ChartsPanelProps) {
   }, [pin]);
 
   const pickExchange = (pair: string, avoidExchange: string | null = null): string | null => {
+    if (!hasDaemonPrices) return DEFAULT_EXCHANGES[0];
     const supported = prices.find(
       (row) => row.pair === pair && OHLC_EXCHANGES.has(row.exchange) && row.exchange !== avoidExchange,
     );
@@ -126,7 +131,7 @@ export function ChartsPanel({ arb, trade }: ChartsPanelProps) {
 
   // Auto-cycle every CYCLE_MS, skipping paused panes and avoiding duplicate pair on both panes.
   useEffect(() => {
-    if (pairs.length < 2) return;
+    if (!hasDaemonPrices || pairs.length < 2) return;
     const id = window.setInterval(() => {
       if (!pausedA) {
         setPairA((prev) => {
@@ -152,28 +157,25 @@ export function ChartsPanel({ arb, trade }: ChartsPanelProps) {
       }
     }, CYCLE_MS);
     return () => window.clearInterval(id);
-  }, [pairs, pausedA, pausedB, pairA, pairB]);
+  }, [hasDaemonPrices, pairs, pausedA, pausedB, pairA, pairB]);
 
-  if (!pairs.length || !pairA || !pairB) {
-    return (
-      <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 text-sm text-zinc-500">
-        Waiting for daemon prices…
-      </section>
-    );
-  }
+  const selectedPairA = pairA ?? pairs[0];
+  const selectedPairB = pairB ?? pairs[1] ?? pairs[0];
+  const selectedExchangeA = hasDaemonPrices ? exchangeA : DEFAULT_EXCHANGES[0];
+  const selectedExchangeB = hasDaemonPrices ? exchangeB : DEFAULT_EXCHANGES[0];
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <PairChart
         label="Chart A"
-        pair={pairA}
-        exchange={exchangeA}
+        pair={selectedPairA}
+        exchange={selectedExchangeA}
         prices={prices}
         pairs={pairs}
         exchanges={exchanges}
         paused={pausedA}
         timeframe={timeframeA}
-        markers={markersFor(pairA, exchangeA)}
+        markers={markersFor(selectedPairA, selectedExchangeA)}
         onPair={(p) => { setPairA(p); setPausedA(true); }}
         onExchange={(x) => { setExchangeA(x); setPausedA(true); }}
         onTogglePause={() => setPausedA((v) => !v)}
@@ -181,14 +183,14 @@ export function ChartsPanel({ arb, trade }: ChartsPanelProps) {
       />
       <PairChart
         label="Chart B"
-        pair={pairB}
-        exchange={exchangeB}
+        pair={selectedPairB}
+        exchange={selectedExchangeB}
         prices={prices}
         pairs={pairs}
         exchanges={exchanges}
         paused={pausedB}
         timeframe={timeframeB}
-        markers={markersFor(pairB, exchangeB)}
+        markers={markersFor(selectedPairB, selectedExchangeB)}
         onPair={(p) => { setPairB(p); setPausedB(true); }}
         onExchange={(x) => { setExchangeB(x); setPausedB(true); }}
         onTogglePause={() => setPausedB((v) => !v)}

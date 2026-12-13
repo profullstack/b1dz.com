@@ -31,6 +31,7 @@ interface RawBar {
 }
 
 const SUPPORTED_EXCHANGES = new Set(['coinbase', 'kraken', 'binance-us', 'binanceus', 'gemini']);
+const CANDLE_REFRESH_MS = 60_000;
 
 function toCandleData(bars: RawBar[]): CandlestickData<UTCTimestamp>[] {
   return bars.map((b) => ({
@@ -103,6 +104,7 @@ export function PairChart({
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const initialRangeSet = useRef(false);
   // ISeriesMarkersPluginApi uses the generic Time type internally; the cast
   // to UTCTimestamp is safe because we only supply UTCTimestamp values.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -112,7 +114,8 @@ export function PairChart({
   const [feedStatus, setFeedStatus] = useState<'idle' | 'loading' | 'live' | 'error' | 'unsupported'>('idle');
 
   // SSE ticker — sub-second bid/ask updates from the daemon price cache.
-  const tick = useTickerStream(pair, exchange);
+  const hasDaemonPrices = prices.length > 0;
+  const tick = useTickerStream(hasDaemonPrices ? pair : null, exchange);
   const matching = prices.filter((row) => row.pair === pair && (exchange ? row.exchange === exchange : true));
   const bestBid = tick?.bid ?? (matching.length ? Math.max(...matching.map((row) => row.bid)) : null);
   const bestAsk = tick?.ask ?? (matching.length ? Math.min(...matching.map((row) => row.ask)) : null);
@@ -163,9 +166,9 @@ export function PairChart({
     };
   }, []);
 
-  // Fetch historical OHLC once on mount (or when pair/exchange/timeframe changes).
-  // Current candle is updated from SSE ticks below — no polling needed.
+  // A console without an account price stream refreshes public candles once a minute.
   useEffect(() => {
+    initialRangeSet.current = false;
     if (!pair || !exchange) {
       setBars([]);
       setFeedStatus('idle');
@@ -177,8 +180,9 @@ export function PairChart({
       return;
     }
     let cancelled = false;
+    setBars([]);
+    setFeedStatus('loading');
     const load = async () => {
-      setFeedStatus('loading');
       try {
         const url = `/api/candles?pair=${encodeURIComponent(pair)}&exchange=${encodeURIComponent(exchange)}&timeframe=${encodeURIComponent(timeframe)}&limit=500`;
         const res = await fetch(url, { cache: 'no-store' });
@@ -193,8 +197,12 @@ export function PairChart({
       }
     };
     void load();
-    return () => { cancelled = true; };
-  }, [pair, exchange, timeframe]);
+    const refresh = hasDaemonPrices ? null : window.setInterval(() => { void load(); }, CANDLE_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      if (refresh !== null) window.clearInterval(refresh);
+    };
+  }, [pair, exchange, timeframe, hasDaemonPrices]);
 
   // Update the current (rightmost) candle's close from SSE ticks — gives
   // realtime price movement without re-fetching the full bar history.
@@ -225,11 +233,12 @@ export function PairChart({
   useEffect(() => {
     candleSeriesRef.current?.setData(toCandleData(bars));
     volumeSeriesRef.current?.setData(toVolumeData(bars));
-    if (bars.length > 0) {
+    if (bars.length > 0 && !initialRangeSet.current) {
       const visibleCount = Math.min(120, bars.length);
       const from = bars.length - visibleCount;
       const to = bars.length - 1;
       chartRef.current?.timeScale().setVisibleLogicalRange({ from, to });
+      initialRangeSet.current = true;
     }
   }, [bars]);
 
@@ -282,7 +291,7 @@ export function PairChart({
     : feedStatus === 'error' ? 'bg-red-400'
     : 'bg-zinc-600';
   const statusLabel =
-    feedStatus === 'live' ? 'live'
+    feedStatus === 'live' ? (tick ? 'live' : 'candles')
     : feedStatus === 'loading' ? 'loading'
     : feedStatus === 'unsupported' ? `${exchange} no OHLC`
     : feedStatus === 'error' ? 'feed err'
@@ -322,13 +331,13 @@ export function PairChart({
           >
             {exchanges.map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
-          <button
+          {hasDaemonPrices && <button
             onClick={onTogglePause}
             className={`rounded border px-2 py-1 text-xs ${paused ? 'border-amber-500 text-amber-300' : 'border-zinc-700 text-zinc-400 hover:text-zinc-200'}`}
             title={paused ? 'Auto-cycle paused — click to resume' : 'Auto-cycle on — click to pause'}
           >
             {paused ? 'paused' : 'auto'}
-          </button>
+          </button>}
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2 pb-3 text-xs">
