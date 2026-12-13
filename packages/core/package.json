@@ -18,6 +18,10 @@
       "import": "./src/astra-alert-delivery.ts",
       "default": "./src/astra-alert-delivery.ts"
     },
+    "./astra-live": {
+      "import": "./src/astra-live.ts",
+      "default": "./src/astra-live.ts"
+    },
     "./astra-paper": {
       "import": "./src/astra-paper.ts",
       "default": "./src/astra-paper.ts"

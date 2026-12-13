@@ -18,6 +18,7 @@ import {
 } from '@/lib/astra-trading';
 import { InstallButton } from '../store/install-button';
 import { AstraBacktests } from './backtests';
+import { BrokerAutomation } from './broker-automation';
 import { AstraPaperDesk } from './paper-desk';
 
 export const dynamic = 'force-dynamic';
@@ -111,6 +112,8 @@ export default async function AstraTradingPage({ searchParams }: {
             {showPaper ? <AstraPaperDesk /> : showBacktests ? <AstraBacktests /> : <AstraLesson lesson={lesson} />}
           </section>
         ) : showPaper && <p className="mt-6 text-sm text-zinc-400">{installed ? 'Renew access to enable paper strategies.' : 'Start your trial to enable paper strategies.'}</p>}
+
+        {user && (installed || hasAccess) && showPaper && <BrokerAutomation access={hasAccess} />}
 
         <footer className="mt-10 space-y-2 border-t border-zinc-800 pt-4 text-sm text-zinc-400">
           <p>For education and research. Simulated results do not predict live performance.</p>

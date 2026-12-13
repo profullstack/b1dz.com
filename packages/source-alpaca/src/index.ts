@@ -208,3 +208,5 @@ export class AlpacaConnector implements BrokerConnectorPlugin {
 export function createAlpacaConnector(config: AlpacaConfig): AlpacaConnector {
   return new AlpacaConnector(new AlpacaClient(config));
 }
+
+export { AlpacaClient, AlpacaApiError } from './alpaca-client.js';

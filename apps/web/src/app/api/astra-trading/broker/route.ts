@@ -1,0 +1,59 @@
+import type { NextRequest } from 'next/server';
+import { astraBrokerAvailable, parseAstraLimits } from '@b1dz/core/astra-live';
+import { authenticate, unauthorized } from '@/lib/api-auth';
+import { astraWaiverUntil } from '@/lib/astra-offer';
+import { getAstraInstall, hasAstraAccess } from '@/lib/astra-trading';
+import { createAdminSupabase } from '@/lib/supabase';
+
+const reply = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } });
+
+export async function GET(req: NextRequest) {
+  const auth = await authenticate(req);
+  if (!auth) return unauthorized();
+  const db = createAdminSupabase();
+  const [profile, orders] = await Promise.all([
+    db.from('astra_broker_profiles').select('broker, mode, order_usd, exposure_usd, daily_usd, price_bps, enabled')
+      .eq('user_id', auth.userId).maybeSingle(),
+    db.from('astra_broker_orders').select('broker, mode, symbol, side, status, executed_usd, profit_usd, fee_preview_usd, created_at')
+      .eq('user_id', auth.userId).order('created_at', { ascending: false }).limit(10),
+  ]);
+  if (profile.error || orders.error) return reply({ error: 'Broker settings are temporarily unavailable' }, 503);
+  return reply({ profile: profile.data, orders: orders.data, krakenLive: astraBrokerAvailable('kraken', 'live', auth.userId) });
+}
+
+export async function POST(req: NextRequest) {
+  const origin = req.headers.get('origin');
+  if (origin && origin !== req.nextUrl.origin && origin !== 'https://b1dz.com') return reply({ error: 'Invalid origin' }, 403);
+  const auth = await authenticate(req);
+  if (!auth) return unauthorized();
+  const db = createAdminSupabase();
+  const input = await req.json().catch(() => null);
+  try {
+    if (input?.action === 'pause') {
+      const paused = await db.from('astra_broker_profiles').update({ enabled: false, updated_at: new Date().toISOString() })
+        .eq('user_id', auth.userId);
+      if (paused.error) throw paused.error;
+      return reply({ ok: true });
+    }
+
+    if (!hasAstraAccess(await getAstraInstall(auth.client, auth.userId)) && !await astraWaiverUntil(auth.userId)) {
+      return reply({ error: 'Astra Trading access required' }, 403);
+    }
+    const limits = parseAstraLimits(input?.limits);
+    if (!limits || !['enable', 'save'].includes(input?.action)) return reply({ error: 'Enter valid broker and order limits' }, 400);
+    const enable = input.action === 'enable';
+    if (enable && (input.confirmed !== true || !astraBrokerAvailable(limits.broker, limits.mode, auth.userId))) {
+      return reply({ error: 'This broker mode is unavailable or has not been authorized' }, 409);
+    }
+    const result = await db.rpc('save_astra_broker_settings', {
+      account_id: auth.userId, venue: limits.broker, execution: limits.mode, order_cap: limits.orderUsd,
+      exposure_cap: limits.exposureUsd, daily_cap: limits.dailyUsd, price_cap: limits.priceBps, active: enable,
+    });
+    if (result.error) throw result.error;
+    if (!result.data) return reply({ error: 'Resolve pending orders or remaining strategy holdings before changing broker mode' }, 409);
+    return reply({ ok: true });
+  } catch (error) {
+    console.warn('[astra-broker] settings update failed', (error as { code?: string }).code ?? 'storage or access error');
+    return reply({ error: 'Broker settings are temporarily unavailable' }, 503);
+  }
+}

@@ -34,7 +34,9 @@ function nextNonce(): string {
   return lastNonce.toString();
 }
 
-function getKeys() {
+export interface KrakenCredentials { key: string; secret: string }
+
+function getKeys(): KrakenCredentials {
   const key = process.env.KRAKEN_API_KEY;
   const secret = process.env.KRAKEN_API_SECRET;
   if (!key || !secret) throw new Error('KRAKEN_API_KEY / KRAKEN_API_SECRET missing from env');
@@ -60,14 +62,14 @@ function withLock<T>(fn: () => Promise<T>): Promise<T> {
   return prev.then(fn).finally(() => resolve!());
 }
 
-async function krakenPrivate<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+async function krakenPrivate<T>(path: string, params: Record<string, string> = {}, credentials?: KrakenCredentials): Promise<T> {
   return withLock(async () => {
     if (Date.now() < privateBlockedUntil) {
       const remainingSec = Math.ceil((privateBlockedUntil - Date.now()) / 1000);
       throw new Error(`Kraken ${path}: EGeneral:Temporary lockout (${remainingSec}s remaining)`);
     }
 
-    const { key, secret } = getKeys();
+    const { key, secret } = credentials ?? getKeys();
     const nonce = nextNonce();
     params.nonce = nonce;
 
@@ -174,6 +176,9 @@ export interface OrderOpts {
    *  Use 'IOC' for aggressive limit buys to avoid orphan open orders
    *  on thin books. */
   timeinforce?: 'GTC' | 'IOC' | 'GTD';
+  clientOrderId?: string;
+  deadline?: string;
+  feeInQuote?: boolean;
 }
 
 export interface OrderResult {
@@ -181,7 +186,7 @@ export interface OrderResult {
   txid: string[];
 }
 
-export async function placeOrder(opts: OrderOpts): Promise<OrderResult> {
+export async function placeOrder(opts: OrderOpts, credentials?: KrakenCredentials): Promise<OrderResult> {
   const minVolume = await getPairMinVolume(opts.pair);
   const vol = parseFloat(opts.volume);
   if (minVolume != null && Number.isFinite(vol) && vol < minVolume) {
@@ -211,7 +216,27 @@ export async function placeOrder(opts: OrderOpts): Promise<OrderResult> {
   if (opts.leverage && process.env.MARGIN_TRADING === 'true') params.leverage = opts.leverage;
   if (opts.timeinforce) params.timeinforce = opts.timeinforce;
 
-  return krakenPrivate<OrderResult>('/0/private/AddOrder', params);
+  if (opts.clientOrderId) params.cl_ord_id = opts.clientOrderId;
+  if (opts.deadline) params.deadline = opts.deadline;
+  if (opts.feeInQuote) params.oflags = 'fciq';
+  return krakenPrivate<OrderResult>('/0/private/AddOrder', params, credentials);
+}
+
+export function getKrakenAvailableBalances(credentials: KrakenCredentials) {
+  return krakenPrivate<Record<string, { balance: string; hold_trade: string }>>('/0/private/BalanceEx', {}, credentials);
+}
+
+export async function getKrakenSettledOrder(credentials: KrakenCredentials, clientOrderId: string, txid?: string | null) {
+  type Settled = { status: string; cl_ord_id?: string; vol_exec: string; cost: string; fee: string; oflags: string };
+  const orders = txid
+    ? await krakenPrivate<Record<string, Settled>>('/0/private/QueryOrders', { txid, cl_ord_id: clientOrderId }, credentials)
+    : (await krakenPrivate<{ closed: Record<string, Settled> }>('/0/private/ClosedOrders', { cl_ord_id: clientOrderId }, credentials)).closed;
+  const match = Object.entries(orders).find(([id, order]) => id === txid || order.cl_ord_id === clientOrderId);
+  if (!match || !['closed', 'canceled', 'expired'].includes(match[1].status)) return null;
+  const [id, order] = match;
+  if (Number(order.vol_exec) > 0 && !order.oflags.split(',').includes('fciq')) return null;
+  return { id, quantity: order.vol_exec, dollars: order.cost, fee: order.fee };
+
 }
 
 export interface OpenOrder {

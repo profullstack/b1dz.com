@@ -31,6 +31,8 @@ export interface AlpacaConfig {
 
 /** Raw Alpaca /v2/account shape (subset we use). */
 export interface AlpacaAccount {
+  id?: string;
+  trading_blocked?: boolean;
   buying_power: string;
   cash: string;
   currency: string;
@@ -93,6 +95,7 @@ export interface AlpacaOrderRequest {
   limit_price?: string;
   time_in_force: 'day' | 'gtc' | 'ioc';
   extended_hours?: boolean;
+  client_order_id?: string;
 }
 
 export class AlpacaApiError extends Error {
@@ -188,6 +191,21 @@ export class AlpacaClient {
       method: 'POST',
       body: JSON.stringify(order),
     });
+  }
+
+  async cryptoQuote(symbol: string): Promise<AlpacaQuoteRaw | undefined> {
+    const result = await this.request<{ quotes: Record<string, AlpacaQuoteRaw> }>(
+      this.dataBase, `/v1beta3/crypto/us/latest/quotes?symbols=${encodeURIComponent(symbol)}`,
+    );
+    return result.quotes[symbol];
+  }
+
+  cryptoAsset(symbol: string): Promise<{ tradable: boolean; min_order_size: string; min_trade_increment: string; price_increment: string }> {
+    return this.request(this.tradingBase, `/v2/assets/${encodeURIComponent(symbol)}`);
+  }
+
+  getOrderByClientId(id: string): Promise<AlpacaOrderRaw> {
+    return this.request(this.tradingBase, `/v2/orders:by_client_order_id?client_order_id=${encodeURIComponent(id)}`);
   }
 
   cancelOrder(orderId: string): Promise<void> {
