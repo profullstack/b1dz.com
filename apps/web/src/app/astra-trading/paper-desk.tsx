@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ASTRA_PAPER_PRESETS, PAPER_BANKROLL, PAPER_FEE, PAPER_SYMBOLS, paperEquity,
   type PaperPortfolio, type PaperPresetId,
-} from '@/lib/astra-paper';
+} from '@b1dz/core/astra-paper';
 
 type Portfolio = { id: PaperPresetId; state: PaperPortfolio | null };
 type Snapshot = { portfolios: Portfolio[]; delayed: boolean };
@@ -13,6 +13,7 @@ type Snapshot = { portfolios: Portfolio[]; delayed: boolean };
 const endpoint = '/api/astra-trading/paper';
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const dayLabel = (ts: number) => new Date(ts).toISOString().slice(0, 10);
+const timeLabel = (ts: number) => `${new Date(ts).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 const linkClass = 'text-orange-400 hover:text-orange-300 hover:underline';
 
 async function send(body: object) {
@@ -30,7 +31,10 @@ export function AstraPaperDesk() {
   const [error, setError] = useState<string | null>(null);
   const sync = useCallback(async () => {
     try {
-      setSnapshot(await send({ action: 'sync' }) as Snapshot);
+      const response = await fetch(endpoint, { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not load your paper agents.');
+      setSnapshot(data as Snapshot);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -40,7 +44,7 @@ export function AstraPaperDesk() {
   useEffect(() => { void sync(); }, [sync]);
   useEffect(() => {
     if (busy) return;
-    const timer = window.setInterval(() => { void sync(); }, 15 * 60_000);
+    const timer = window.setInterval(() => { void sync(); }, 30_000);
     return () => window.clearInterval(timer);
   }, [busy, sync]);
 
@@ -59,10 +63,10 @@ export function AstraPaperDesk() {
 
   return (
     <section className="mt-7 space-y-4" aria-labelledby="paper-strategies">
-      <h2 id="paper-strategies" className="text-2xl font-semibold">Paper strategies</h2>
+      <h2 id="paper-strategies" className="text-2xl font-semibold">Paper trading agents</h2>
       <p className="max-w-3xl text-sm text-zinc-300">
-        Each strategy starts with {dollars.format(PAPER_BANKROLL)} in virtual cash and uses BTC and ETH daily Kraken prices.
-        Signals fill at the next UTC close with a {(100 * PAPER_FEE).toFixed(2)}% fee on the simulated trade. This page catches up on completed candles when opened.
+        Each agent starts with {dollars.format(PAPER_BANKROLL)} in virtual cash and checks BTC and ETH daily Kraken prices in the background.
+        Signals fill at the next UTC close with a {(100 * PAPER_FEE).toFixed(2)}% fee on the simulated trade.
       </p>
       {error && <p role="alert" className="text-sm text-red-300">{error} <button onClick={() => { void sync(); }} className={linkClass}>Refresh</button></p>}
       {snapshot?.delayed && <p role="status" className="text-sm text-amber-300">Some portfolios are waiting for complete market data.</p>}
@@ -72,6 +76,9 @@ export function AstraPaperDesk() {
         {ASTRA_PAPER_PRESETS.map((preset) => {
           const state = snapshot?.portfolios.find(({ id }) => id === preset.id)?.state;
           const active = state?.enabled ?? false;
+          const agent = active ? state?.agent : undefined;
+          const targets = agent?.targets;
+          const agentStale = !!agent && Date.now() - agent.checkedAt > 10 * 60_000;
           return (
             <article key={preset.id} className="squircle flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
               <h3 className="text-lg font-semibold">{preset.name}</h3>
@@ -87,6 +94,20 @@ export function AstraPaperDesk() {
                   <div className="text-xs text-zinc-400"><dt className="sr-only">Last update</dt><dd>{state.pricedDay ? `Last processed candle ${dayLabel(state.pricedDay)} UTC` : `Enabled ${dayLabel(state.startedAt)} UTC`}</dd></div>
                 </dl>
               )}
+              {agent && (
+                <dl className="space-y-1 border-t border-zinc-800 pt-2 text-xs text-zinc-300">
+                  <div className="flex justify-between gap-2"><dt>Last agent check</dt><dd>{timeLabel(agent.checkedAt)}</dd></div>
+                  {agent.status === 'watching' && !agentStale && (
+                    <>
+                      <div className="flex justify-between gap-2"><dt>Next close</dt><dd>{timeLabel(agent.nextCloseAt)}</dd></div>
+                      <div>
+                        <dt className="font-medium">Next planned allocation</dt>
+                        <dd>{targets ? `BTC ${targets['BTC-USD'] * 100}% · ETH ${targets['ETH-USD'] * 100}% · Cash ${(1 - targets['BTC-USD'] - targets['ETH-USD']) * 100}%` : 'Hold current allocations'}</dd>
+                      </div>
+                    </>
+                  )}
+                </dl>
+              )}
               {!!state?.fills.length && (
                 <details className="accordion text-sm text-zinc-300">
                   <summary className="cursor-pointer">Recent simulated fills</summary>
@@ -100,7 +121,9 @@ export function AstraPaperDesk() {
                 </details>
               )}
               <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
-                <span className={`text-sm ${active ? 'text-emerald-300' : 'text-zinc-400'}`}>{active ? 'Paper active' : state ? 'Paused' : 'Available'}</span>
+                <span className={`text-sm ${active && agent && !agentStale ? 'text-emerald-300' : 'text-zinc-400'}`}>
+                  {active ? agentStale ? 'Check overdue' : agent ? 'Paper active' : 'Starting agent…' : state ? 'Paused' : 'Available'}
+                </span>
                 <button
                   type="button"
                   disabled={!!busy || !snapshot}

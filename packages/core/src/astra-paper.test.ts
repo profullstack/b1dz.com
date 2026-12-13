@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   ASTRA_PAPER_PRESETS, PAPER_BANKROLL, PAPER_DAY_MS, PAPER_FEE,
-  advancePaperPortfolio, completedPaperBars, openPaperPortfolio, paperEquity, resumePaperPortfolio,
+  advancePaperPortfolio, checkPaperAgent, completedPaperBars, openPaperPortfolio, paperEquity, resumePaperPortfolio,
   type PaperBar,
-} from './astra-paper';
+} from './astra-paper.js';
 
 const base = Date.parse('2026-01-01T00:00:00Z');
 const data = (length = 110): PaperBar[] => Array.from({ length }, (_, i) => ({
@@ -58,5 +58,16 @@ describe('Astra paper simulation', () => {
     const partial = advancePaperPortfolio(preset, state, bars.filter((_, i) => i !== 102));
     expect(partial.cursorDay).toBe(bars[101]!.day);
     expect(advancePaperPortfolio(preset, partial, bars)).toEqual(advancePaperPortfolio(preset, state, bars));
+  });
+
+  it('records a signal for the next close without taking an early fill', () => {
+    const bars = data(101);
+    const now = bars.at(-1)!.day + PAPER_DAY_MS + 60_000;
+    const state = openPaperPortfolio(now);
+    expect(checkPaperAgent(ASTRA_PAPER_PRESETS[0], state, bars, now)).toMatchObject({
+      fillCount: 0, cash: PAPER_BANKROLL,
+      agent: { status: 'watching', checkedAt: now, signalDay: bars.at(-1)!.day, targets: { 'BTC-USD': 0.5, 'ETH-USD': 0 } },
+    });
+    expect(checkPaperAgent(ASTRA_PAPER_PRESETS[0], state, bars.slice(0, -1), now).agent?.status).toBe('waiting-for-data');
   });
 });

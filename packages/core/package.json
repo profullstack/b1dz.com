@@ -14,6 +14,10 @@
       "import": "./src/plugin-catalog.ts",
       "default": "./src/plugin-catalog.ts"
     },
+    "./astra-paper": {
+      "import": "./src/astra-paper.ts",
+      "default": "./src/astra-paper.ts"
+    },
     "./storage-contract": {
       "import": "./src/storage-contract.ts",
       "default": "./src/storage-contract.ts"

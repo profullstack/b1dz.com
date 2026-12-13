@@ -14,8 +14,17 @@ export const ASTRA_PAPER_PRESETS = [
 export type PaperPreset = (typeof ASTRA_PAPER_PRESETS)[number];
 export type PaperPresetId = PaperPreset['id'];
 
+export const paperSourceId = (id: PaperPresetId) => `astra-paper:${id}`;
+
 export interface PaperBar { day: number; prices: PairValues }
 export interface PaperFill { day: number; symbol: PaperSymbol; side: 'buy' | 'sell'; notional: number; fee: number; price: number }
+export interface PaperAgentStatus {
+  checkedAt: number;
+  nextCloseAt: number;
+  signalDay: number | null;
+  status: 'watching' | 'waiting-for-data';
+  targets: PairValues | null;
+}
 export interface PaperPortfolio {
   enabled: boolean;
   startedAt: number;
@@ -30,6 +39,7 @@ export interface PaperPortfolio {
   fillCount: number;
   fills: PaperFill[];
   lastSignalDay: number | null;
+  agent?: PaperAgentStatus;
 }
 
 interface DailyClose { ts: number; close: number }
@@ -61,7 +71,7 @@ export function openPaperPortfolio(now: number): PaperPortfolio {
 
 export function resumePaperPortfolio(state: PaperPortfolio, now: number): PaperPortfolio {
   if (state.enabled) return state;
-  return { ...state, enabled: true, cursorDay: utcDay(now) - PAPER_DAY_MS, lastSignalDay: null };
+  return { ...state, enabled: true, cursorDay: utcDay(now) - PAPER_DAY_MS, lastSignalDay: null, agent: undefined };
 }
 
 export function paperEquity(state: PaperPortfolio): number {
@@ -80,6 +90,10 @@ function targetWeights(preset: PaperPreset, bars: PaperBar[], index: number): Pa
   const eth = close['ETH-USD'] / before['ETH-USD'] - 1;
   if (preset.id === 'absolute-momentum') return { 'BTC-USD': btc > 0 ? 0.5 : 0, 'ETH-USD': eth > 0 ? 0.5 : 0 };
   return { 'BTC-USD': btc > 0 && btc >= eth ? 0.5 : 0, 'ETH-USD': eth > 0 && eth > btc ? 0.5 : 0 };
+}
+
+function willRebalance(preset: PaperPreset, lastSignalDay: number | null, signalDay: number): boolean {
+  return preset.cadence === 'daily' || lastSignalDay === null || new Date(signalDay).getUTCDay() === 1;
 }
 
 function rebalance(state: PaperPortfolio, weights: PairValues, fill: PaperBar): void {
@@ -131,7 +145,7 @@ export function advancePaperPortfolio(preset: PaperPreset, state: PaperPortfolio
     next.cursorDay = fill.day;
     next.pricedDay = fill.day;
     next.prices = fill.prices;
-    if (preset.cadence === 'daily' || next.lastSignalDay === null || new Date(signalDay).getUTCDay() === 1) {
+    if (willRebalance(preset, next.lastSignalDay, signalDay)) {
       rebalance(next, targetWeights(preset, bars, signalIndex), fill);
       next.lastSignalDay = signalDay;
     }
@@ -141,4 +155,24 @@ export function advancePaperPortfolio(preset: PaperPreset, state: PaperPortfolio
   }
 
   return next.cursorDay === state.cursorDay ? state : next;
+}
+
+/** Inspect the next signal after settling any completed paper fills. */
+export function checkPaperAgent(preset: PaperPreset, state: PaperPortfolio, bars: PaperBar[], now: number): PaperPortfolio {
+  if (!state.enabled) return state;
+  const next = advancePaperPortfolio(preset, state, bars);
+  const yesterday = utcDay(now) - PAPER_DAY_MS;
+  const latestIndex = bars.length - 1;
+  const first = bars[latestIndex - preset.lookback];
+  const current = next.cursorDay === yesterday && bars[latestIndex]?.day === yesterday && first?.day === yesterday - preset.lookback * PAPER_DAY_MS;
+  return {
+    ...next,
+    agent: {
+      checkedAt: now,
+      nextCloseAt: utcDay(now) + PAPER_DAY_MS,
+      signalDay: current ? yesterday : null,
+      status: current ? 'watching' : 'waiting-for-data',
+      targets: current && willRebalance(preset, next.lastSignalDay, yesterday) ? targetWeights(preset, bars, latestIndex) : null,
+    },
+  };
 }
