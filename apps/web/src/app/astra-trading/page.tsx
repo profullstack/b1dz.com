@@ -15,6 +15,7 @@ import {
 } from '@/lib/astra-trading';
 import { InstallButton } from '../store/install-button';
 import { AstraBacktests } from './backtests';
+import { AstraPaperDesk } from './paper-desk';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -26,6 +27,7 @@ export const metadata: Metadata = {
 const entry = PLUGIN_CATALOG.find(({ manifest }) => manifest.id === ASTRA_TRADING_PLUGIN_ID)!;
 const price = entry.pricing.model === 'subscription' ? entry.pricing.usdPerMonth : 0;
 const backtestHref = `${ASTRA_TRADING_PATH}?view=backtests`;
+const paperHref = `${ASTRA_TRADING_PATH}?view=paper`;
 const linkClass = 'text-orange-400 hover:text-orange-300 hover:underline';
 const navigation = [
   ['Learning map', astraLessonHref(ASTRA_LEARNING_PATH)],
@@ -33,6 +35,7 @@ const navigation = [
   ['Foundations', astraLessonHref('foundations/README.md')],
   ['Strategies', astraLessonHref('strategies/README.md')],
   ['Backtests', backtestHref],
+  ['Paper strategies', paperHref],
   ['Risk management', astraLessonHref('risk/README.md')],
   ['Research workflows', astraLessonHref('astra/README.md')],
   ['On-chain research', astraLessonHref('onchain/README.md')],
@@ -48,8 +51,10 @@ export default async function AstraTradingPage({ searchParams }: {
   const hasAccess = hasAstraAccess(installed);
   const lesson = typeof query.lesson === 'string' ? query.lesson : ASTRA_LEARNING_PATH;
   const showBacktests = query.view === 'backtests';
+  const showPaper = query.view === 'paper';
+  const activeHref = showPaper ? paperHref : showBacktests ? backtestHref : astraLessonHref(lesson);
 
-  if (hasAccess && !showBacktests && !isAstraLesson(lesson)) notFound();
+  if (hasAccess && !showBacktests && !showPaper && !isAstraLesson(lesson)) notFound();
 
   return (
     <main className="min-h-screen bg-zinc-950 text-zinc-100">
@@ -74,17 +79,17 @@ export default async function AstraTradingPage({ searchParams }: {
           </div>
         </header>
 
-        {hasAccess && (
+        {hasAccess ? (
           <section className="mt-8" aria-label="Astra Trading library">
             <nav aria-label="Astra Trading topics" className="flex flex-wrap gap-2 border-b border-zinc-800 pb-5">
               {navigation.map(([label, href]) => {
-                const active = href === (showBacktests ? backtestHref : astraLessonHref(lesson));
+                const active = href === activeHref;
                 return <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={`rounded-lg border px-3 py-2 text-sm ${active ? 'border-orange-500/50 bg-orange-500/10 text-orange-200' : 'border-zinc-800 text-zinc-300 hover:border-zinc-500'}`}>{label}</Link>;
               })}
             </nav>
-            {showBacktests ? <AstraBacktests /> : <AstraLesson lesson={lesson} />}
+            {showPaper ? <AstraPaperDesk /> : showBacktests ? <AstraBacktests /> : <AstraLesson lesson={lesson} />}
           </section>
-        )}
+        ) : showPaper && <p className="mt-6 text-sm text-zinc-400">Start your trial to enable paper strategies.</p>}
 
         <footer className="mt-10 space-y-2 border-t border-zinc-800 pt-4 text-sm text-zinc-400">
           <p>For education and research. Simulated results do not predict live performance.</p>
