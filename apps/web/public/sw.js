@@ -13,6 +13,8 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (url.origin === self.location.origin && /^\/(?:api\/)?astra-trading(?:\/|$)/.test(url.pathname)) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {

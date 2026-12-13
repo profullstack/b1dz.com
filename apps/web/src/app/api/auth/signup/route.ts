@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { authJson, siteOrigin, withAuthCookies } from '@/lib/auth-route-client';
+import { authJson, safeNextPath, siteOrigin, withAuthCookies } from '@/lib/auth-route-client';
 import { checkAuthForm, signupGuard } from '@/lib/auth-form-guard';
 import { saveSignupProfile, validateProfile } from '@profullstack/profile';
 import { profileStore } from '@/lib/profile';
@@ -30,13 +30,15 @@ export async function POST(req: NextRequest) {
   // An invite from /i/<code> (cookie) or the form rides in the user's
   // metadata, so confirming the email on another device still counts it.
   const invite = [body.invite, req.cookies.get(INVITE_COOKIE)?.value].find(looksLikeInviteCode)?.trim() ?? null;
+  const next = safeNextPath(typeof body.next === 'string' ? body.next : null);
+  const callback = new URL('/auth/callback', siteOrigin(req));
 
   const { response, supabase } = authJson(req, {});
   const { data, error } = await supabase.auth.signUp({
     email,
     password: body.password,
     options: {
-      emailRedirectTo: `${siteOrigin(req)}/auth/callback?next=/dashboard`,
+      emailRedirectTo: `${callback}?next=${next === '/dashboard' ? next : encodeURIComponent(next)}`,
       data: {
         full_name: [p.first_name, p.last_name].filter(Boolean).join(' '),
         first_name: p.first_name,

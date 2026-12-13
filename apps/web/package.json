@@ -31,6 +31,7 @@
     "@profullstack/form-guard": "^0.2.2",
     "@profullstack/key-grants": "0.1.0",
     "@profullstack/messages": "^0.1.0",
+    "@profullstack/modern-css": "0.2.0",
     "@profullstack/player": "0.17.0",
     "@profullstack/pluginstore": "^0.1.2",
     "@profullstack/profile": "0.1.8",
@@ -45,7 +46,10 @@
     "mailchecker": "6.0.21",
     "next": "16.4.6",
     "react": "latest",
-    "react-dom": "latest"
+    "react-dom": "latest",
+    "react-markdown": "10.1.0",
+    "rehype-slug": "6.0.0",
+    "remark-gfm": "4.0.1"
   },
   "devDependencies": {
     "@profullstack/sealed-secrets": "0.2.0",

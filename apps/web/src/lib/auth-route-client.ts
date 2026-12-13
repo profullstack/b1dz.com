@@ -9,7 +9,7 @@ export function siteOrigin(req: NextRequest): string {
 }
 
 export function safeNextPath(next: string | null | undefined, fallback = '/dashboard'): string {
-  if (!next || !next.startsWith('/') || next.startsWith('//')) return fallback;
+  if (!next || !next.startsWith('/') || next.startsWith('//') || /[\\\s]/.test(next)) return fallback;
   return next;
 }
 

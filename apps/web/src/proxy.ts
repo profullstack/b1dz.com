@@ -24,6 +24,7 @@ const PUBLIC_PATHS = [
   '/pricing',
   // The paid finance advisor's page sells signed out; running a command needs a session.
   '/advisor',
+  '/astra-trading',
   // MCP OAuth consent (the page itself sends signed-out users to /login with the
   // full query), plus the default OAuth paths an MCP client falls back to: they
   // must answer 404, never a 200 HTML login page (breaks the client's JSON parse).

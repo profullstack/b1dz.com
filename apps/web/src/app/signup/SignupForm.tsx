@@ -10,7 +10,7 @@ import { CoinpaySigninButton } from '@/components/coinpay-signin-button';
 // Email has its own input above; the package renders the other five.
 const PROFILE_FIELDS: ProfileField[] = ['first_name', 'last_name', 'company_domain', 'job_title', 'linkedin_url'];
 
-export function SignupForm({ token, tokenName, honeypotName }: GuardProps) {
+export function SignupForm({ token, tokenName, honeypotName, next }: GuardProps & { next: string }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +37,7 @@ export function SignupForm({ token, tokenName, honeypotName }: GuardProps) {
       const res = await fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, password, ...profile, ...guardBody(form) }),
+        body: JSON.stringify({ email, password, ...profile, ...guardBody(form), next }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -51,7 +51,7 @@ export function SignupForm({ token, tokenName, honeypotName }: GuardProps) {
         setBusy(false);
         return;
       }
-      window.location.assign('/dashboard');
+      window.location.assign(next);
     } catch {
       setError('Network error'); setBusy(false);
     }
@@ -67,7 +67,7 @@ export function SignupForm({ token, tokenName, honeypotName }: GuardProps) {
           <h1 className="text-2xl font-bold">Create your <span className="bg-gradient-to-r from-orange-400 to-amber-500 bg-clip-text text-transparent">b1dz</span> account</h1>
           <p className="text-sm text-zinc-400 mt-1">Start trading in minutes</p>
         </div>
-        <CoinpaySigninButton />
+        <CoinpaySigninButton next={next} />
         <form onSubmit={onSubmit} className="space-y-4">
           {honeypotName && (
             <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
@@ -91,7 +91,7 @@ export function SignupForm({ token, tokenName, honeypotName }: GuardProps) {
             disabled={busy} type="submit">{busy ? 'Creating account...' : 'Create account'}</button>
         </form>
         <p className="text-sm text-zinc-500 mt-6 text-center">
-          Already have an account? <Link className="text-orange-400 hover:text-orange-300" href="/login">Sign in</Link>
+          Already have an account? <Link className="text-orange-400 hover:text-orange-300" href={next === '/dashboard' ? '/login' : `/login?next=${encodeURIComponent(next)}`}>Sign in</Link>
         </p>
       </div>
     </main>

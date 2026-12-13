@@ -2,7 +2,7 @@
  * POST /api/store/install
  *
  * - free          → insert user_installed_plugins row, paid_until=null
- * - subscription  → open a CoinPay hosted checkout session, return its url
+ * - subscription  → start the configured trial or open a CoinPay hosted checkout
  * - revshare      → insert active row, no paid_until (settled out-of-band)
  *
  * Rejects coming-soon entries; rejects duplicate active install (409).
@@ -36,10 +36,34 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: 'plugin is not yet available' }, { status: 400 });
   }
 
+  const pricing = entry.pricing;
+  const version = entry.manifest.version;
+  const admin = createAdminSupabase();
+
+  if (pricing.model === 'subscription' && entry.trialDays) {
+    const now = Date.now();
+    const trialEndsAt = new Date(now + entry.trialDays * 86_400_000).toISOString();
+    const { data, error } = await admin.from('user_installed_plugins').upsert({
+      user_id: auth.userId,
+      plugin_id: pluginId,
+      version,
+      status: 'active',
+      paid_until: trialEndsAt,
+      installed_at: new Date(now).toISOString(),
+      updated_at: new Date(now).toISOString(),
+    }, { onConflict: 'user_id,plugin_id', ignoreDuplicates: true }).select('paid_until').maybeSingle();
+
+    // The permanent install row is also the trial claim. Never overwrite an
+    // existing expiry, even if this request races another click or a renewal.
+    if (error) return Response.json({ error: 'Could not start the trial. Please try again.' }, { status: 500 });
+    if (!data) return Response.json({ error: 'This account already has an installation. Refresh to see its status.' }, { status: 409 });
+    return Response.json({ installed: true, trialEndsAt: data.paid_until });
+  }
+
   // Reject duplicate active install
   // Service role, scoped to auth.userId below: users have no write grant on
   // user_installed_plugins (paid_until is the paid gate).
-  const c = createAdminSupabase() as unknown as {
+  const c = admin as unknown as {
     from: (t: string) => {
       select: (s: string) => {
         eq: (col: string, val: string) => {
@@ -62,9 +86,6 @@ export async function POST(req: NextRequest) {
     const stillPaid = !existing.data.paid_until || new Date(existing.data.paid_until).getTime() > Date.now();
     if (stillPaid) return Response.json({ error: 'plugin already installed' }, { status: 409 });
   }
-
-  const pricing = entry.pricing;
-  const version = entry.manifest.version;
 
   if (pricing.model === 'free' || pricing.model === 'revshare') {
     const insert = await c.from('user_installed_plugins').insert({
@@ -104,7 +125,7 @@ export async function POST(req: NextRequest) {
       description: `b1dz: ${entry.manifest.name}, monthly subscription`,
       kind: 'install',
       // Service role: users cannot write invoices themselves (RLS has no write policy).
-      client: createAdminSupabase(),
+      client: admin,
     });
     return Response.json({ invoice });
   } catch (e) {

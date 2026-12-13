@@ -3,7 +3,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { AdUnit } from '@/components/ad-unit';
 import Image from 'next/image';
 import type { Metadata } from 'next';
-import { PLUGIN_CATALOG, type CatalogEntry } from '@b1dz/core';
+import { ASTRA_TRADING_PLUGIN_ID, PLUGIN_CATALOG, type CatalogEntry } from '@b1dz/core';
 import { createAdminSupabase, createServerSupabase } from '@/lib/supabase';
 import { PUBLIC_COLUMNS, runPluginId, type UserStrategyRow } from '@/lib/user-strategies';
 import { RunStrategyButton } from './build/run-button';
@@ -34,6 +34,7 @@ const kindLabels: Record<string, string> = {
 /** Where an installed module opens. Connectors and strategies run in the daemon and have no page. */
 const moduleHref: Record<string, string> = {
   'agentic-advisor-finance': '/advisor',
+  [ASTRA_TRADING_PLUGIN_ID]: '/astra-trading',
 };
 
 const statusStyles: Record<CatalogEntry['status'], string> = {
@@ -105,7 +106,8 @@ export default async function StorePage() {
   const connectors = PLUGIN_CATALOG.filter((e) => e.manifest.kind === 'connector' && !e.manifest.capabilities.includes('asset:equity'));
   const equityConnectors = PLUGIN_CATALOG.filter((e) => e.manifest.kind === 'connector' && e.manifest.capabilities.includes('asset:equity'));
   const strategies = PLUGIN_CATALOG.filter((e) => e.manifest.kind === 'strategy');
-  const advisors = PLUGIN_CATALOG.filter((e) => e.manifest.kind === 'module');
+  const advisors = PLUGIN_CATALOG.filter((e) => e.manifest.kind === 'module' && e.manifest.id !== ASTRA_TRADING_PLUGIN_ID);
+  const astraTrading = PLUGIN_CATALOG.find((e) => e.manifest.id === ASTRA_TRADING_PLUGIN_ID)!;
 
   return (
     <main className="min-h-screen bg-zinc-950 text-zinc-100">
@@ -147,6 +149,13 @@ export default async function StorePage() {
             Operator note: Coinpay not configured — paid plugin purchases disabled until env vars land.
           </div>
         )}
+      </section>
+
+      <section id="research" className="max-w-6xl mx-auto px-6 py-10">
+        <SectionHeader title="Trading Research" count={1} />
+        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-6">
+          <PluginCard entry={astraTrading} loggedIn={!!user} installed={installed.get(ASTRA_TRADING_PLUGIN_ID) ?? null} coinpayConfigured={cpOk} />
+        </div>
       </section>
 
       <section id="advisors" className="max-w-6xl mx-auto px-6 py-10">
@@ -243,7 +252,9 @@ function PluginCard({ entry, loggedIn, installed, coinpayConfigured: cpOk, backt
     <div className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900 px-6 py-5 hover:border-orange-500/30 transition">
       <div className="flex items-start justify-between gap-3 mb-3">
         <div>
-          <div className="text-xs uppercase tracking-wider text-zinc-500 mb-1">{manifest.capabilities.includes('asset:equity') ? 'Equity Connector' : kindLabels[manifest.kind] ?? manifest.kind}</div>
+          <div className="text-xs uppercase tracking-wider text-zinc-500 mb-1">
+            {manifest.id === ASTRA_TRADING_PLUGIN_ID ? 'Research' : manifest.capabilities.includes('asset:equity') ? 'Equity Connector' : kindLabels[manifest.kind] ?? manifest.kind}
+          </div>
           <h3 className="text-lg font-semibold text-zinc-100 leading-tight">{manifest.name}</h3>
           <div className="text-xs text-zinc-500 mt-1">by {manifest.author ?? 'unknown'} · v{manifest.version}</div>
         </div>
@@ -269,7 +280,8 @@ function PluginCard({ entry, loggedIn, installed, coinpayConfigured: cpOk, backt
         </div>
         <div className="flex flex-col items-end gap-2">
           <span className="text-sm font-semibold text-zinc-200 whitespace-nowrap">{priceLabel(pricing)}</span>
-          <InstallButton entry={entry} loggedIn={loggedIn} installed={installed} coinpayConfigured={cpOk} />
+          {entry.trialDays && <span className="text-xs text-zinc-400">{entry.trialDays}-day free trial</span>}
+          <InstallButton entry={entry} loggedIn={loggedIn} installed={installed} coinpayConfigured={cpOk} returnTo={moduleHref[manifest.id]} />
         </div>
       </div>
     </div>
