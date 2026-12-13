@@ -253,7 +253,7 @@ function PluginCard({ entry, loggedIn, installed, coinpayConfigured: cpOk, backt
       <div className="flex items-start justify-between gap-3 mb-3">
         <div>
           <div className="text-xs uppercase tracking-wider text-zinc-500 mb-1">
-            {manifest.id === ASTRA_TRADING_PLUGIN_ID ? 'Research' : manifest.capabilities.includes('asset:equity') ? 'Equity Connector' : kindLabels[manifest.kind] ?? manifest.kind}
+            {manifest.id === ASTRA_TRADING_PLUGIN_ID ? 'Trading Agents' : manifest.capabilities.includes('asset:equity') ? 'Equity Connector' : kindLabels[manifest.kind] ?? manifest.kind}
           </div>
           <h3 className="text-lg font-semibold text-zinc-100 leading-tight">{manifest.name}</h3>
           <div className="text-xs text-zinc-500 mt-1">by {manifest.author ?? 'unknown'} · v{manifest.version}</div>
@@ -281,7 +281,7 @@ function PluginCard({ entry, loggedIn, installed, coinpayConfigured: cpOk, backt
         <div className="flex flex-col items-end gap-2">
           <span className="text-sm font-semibold text-zinc-200 whitespace-nowrap">{priceLabel(pricing)}</span>
           {entry.trialDays && <span className="text-xs text-zinc-400">{entry.trialDays}-day free trial</span>}
-          <InstallButton entry={entry} loggedIn={loggedIn} installed={installed} coinpayConfigured={cpOk} returnTo={moduleHref[manifest.id]} />
+          {manifest.id !== ASTRA_TRADING_PLUGIN_ID && <InstallButton entry={entry} loggedIn={loggedIn} installed={installed} coinpayConfigured={cpOk} returnTo={moduleHref[manifest.id]} />}
         </div>
       </div>
     </div>

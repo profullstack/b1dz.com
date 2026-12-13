@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { astraWaiverUntil } from '@/lib/astra-offer';
 import snapshot from '@/data/astra-trading-backtests.json';
 import { authenticate, unauthorized } from '@/lib/api-auth';
 import { ASTRA_LEARNING_PATH, ASTRA_REVISION, getAstraInstall, hasAstraAccess, isAstraLesson, readAstraLesson } from '@/lib/astra-trading';
@@ -12,7 +13,7 @@ export async function GET(req: NextRequest) {
   if (!auth) return unauthorized();
 
   try {
-    if (!hasAstraAccess(await getAstraInstall(auth.client, auth.userId))) {
+    if (!hasAstraAccess(await getAstraInstall(auth.client, auth.userId)) && !await astraWaiverUntil(auth.userId)) {
       return Response.json({ error: 'Astra Trading access required' }, { status: 403, headers });
     }
 

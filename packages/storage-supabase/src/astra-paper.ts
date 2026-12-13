@@ -51,6 +51,20 @@ export async function savePaperPortfolio(db: SupabaseClient, userId: string, id:
   if (!data) throw new PaperConflict('The paper portfolio changed. Refresh and try again.');
 }
 
+export async function commitPaperCheck(
+  db: SupabaseClient, row: PaperRow, payload: PaperPortfolio, alerts: { key: string; title: string; body: string }[],
+) {
+  const { data, error } = await db.rpc('commit_astra_paper_check', {
+    account_id: row.user_id,
+    agent_source: row.source_id,
+    expected_at: row.updated_at,
+    portfolio: payload,
+    alerts,
+  });
+  if (error) throw new Error(`Save paper check: ${error.message}`);
+  if (!data) throw new PaperConflict('The paper portfolio changed. Refresh and try again.');
+}
+
 export async function paperPortfolios(db: SupabaseClient, userId: string) {
   const rows = await loadRows(db, userId);
   const portfolios = ASTRA_PAPER_PRESETS.map(({ id }) => ({ id, state: rows.get(paperSourceId(id))?.payload ?? null }));
@@ -77,9 +91,16 @@ export async function* activePaperPortfolioPages(db: SupabaseClient) {
 }
 
 export async function paperEntitledUsers(db: SupabaseClient, userIds: string[], now: number): Promise<Set<string>> {
-  const { data, error } = await db.from('user_installed_plugins').select('user_id')
+  const paid = await db.from('user_installed_plugins').select('user_id')
     .in('user_id', userIds).eq('plugin_id', ASTRA_TRADING_PLUGIN_ID)
     .eq('status', 'active').gt('paid_until', new Date(now).toISOString());
-  if (error) throw new Error(`Read paper agent access: ${error.message}`);
-  return new Set((data ?? []).map(({ user_id }) => user_id as string));
+  if (paid.error) throw new Error(`Read paper agent access: ${paid.error.message}`);
+  const entitled = new Set((paid.data ?? []).map(({ user_id }) => user_id as string));
+  const remaining = userIds.filter((userId) => !entitled.has(userId));
+  if (remaining.length) {
+    const waiver = await db.rpc('astra_newsletter_access', { account_ids: remaining });
+    if (waiver.error) throw new Error(`Read waived agent access: ${waiver.error.message}`);
+    for (const row of (waiver.data ?? []) as { user_id: string }[]) entitled.add(row.user_id);
+  }
+  return entitled;
 }
