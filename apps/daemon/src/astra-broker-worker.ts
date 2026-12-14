@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { astraBrokerAvailable, planAstraOrders, type AstraBroker, type AstraMode } from '@b1dz/core/astra-live';
+import { astraBrokerSupported, planAstraOrders, type AstraBroker, type AstraMode } from '@b1dz/core/astra-live';
 import { ASTRA_PAPER_PRESETS, PAPER_DAY_MS, PAPER_SYMBOLS, checkPaperAgent, openPaperPortfolio, utcDay, type PaperBar, type PaperSymbol } from '@b1dz/core/astra-paper';
 import { paperEntitledUsers } from '@b1dz/storage-supabase/astra-paper';
 import { astraExecutionBroker } from './astra-brokers.js';
@@ -41,7 +41,7 @@ export async function runAstraBrokerProfile(
     .eq('user_id', profile.user_id).eq('broker', profile.broker).eq('mode', profile.mode);
   const orders = latest(await base().or(`status.eq.pending,signal_day.eq.${sessionDay}`).returns<Order[]>()) ?? [];
   const pending = orders.find((order) => order.status === 'pending');
-  if (!pending && (!canSubmit || !profile.enabled || !astraBrokerAvailable(profile.broker, profile.mode, profile.user_id))) return;
+  if (!pending && (!canSubmit || !profile.enabled || !astraBrokerSupported(profile.broker, profile.mode))) return;
 
   const adapter = await connect(profile.user_id, profile.broker, profile.mode);
   if (!adapter) return;

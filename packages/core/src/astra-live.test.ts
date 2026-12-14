@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAstraLimits, planAstraOrders, type AstraLimits } from './astra-live.js';
+import { ASTRA_KRAKEN_DEFAULT_LIMITS, parseAstraLimits, planAstraOrders, type AstraLimits } from './astra-live.js';
 
 const limits: AstraLimits = { broker: 'alpaca', mode: 'paper', exposureUsd: 1000, dailyUsd: 300, orderUsd: 150, priceBps: 25 };
 const target = { 'BTC-USD': 0.5, 'ETH-USD': 0 };
@@ -17,6 +17,20 @@ describe('Astra broker risk limits', () => {
     expect(parseAstraLimits({ ...limits, priceBps: 101 })).toBeNull();
     expect(parseAstraLimits({ ...limits, broker: 'kraken' })).toBeNull();
     expect(parseAstraLimits({ ...limits, broker: 'kraken', mode: 'live' })).toBeNull();
+    expect(parseAstraLimits({ ...limits, mode: 'live' })).toBeNull();
+  });
+
+  it('uses Kraken starter limits that can cover both spot pairs when cash and quotes permit', () => {
+    const defaults = parseAstraLimits(ASTRA_KRAKEN_DEFAULT_LIMITS);
+    expect(defaults).toEqual(ASTRA_KRAKEN_DEFAULT_LIMITS);
+    const reference = { 'BTC-USD': 47000, 'ETH-USD': 1500 };
+    const quotes = {
+      'BTC-USD': { ...quote, minimumQty: 0.00006, qtyStep: 0.00000001, priceStep: 0.1, bid: 46999.9, ask: 47000 },
+      'ETH-USD': { ...quote, minimumQty: 0.002, qtyStep: 0.00000001, priceStep: 0.01, bid: 1499.99, ask: 1500 },
+    };
+    const plans = planAstraOrders({ ...input, limits: defaults!, reference, quotes, target: { 'BTC-USD': 0.5, 'ETH-USD': 0.5 } });
+    expect(plans.map(({ symbol }) => symbol)).toEqual(['BTC-USD', 'ETH-USD']);
+    expect(plans.every(({ quantity, limitPrice }) => Number(quantity) * Number(limitPrice) <= defaults!.orderUsd)).toBe(true);
   });
 
   it('caps each buy by order value, available cash, remaining daily budget and total exposure', () => {

@@ -249,7 +249,7 @@ function PluginCard({ entry, loggedIn, installed, coinpayConfigured: cpOk, backt
 }) {
   const { manifest, status, pricing, tagline } = entry;
   return (
-    <div className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900 px-6 py-5 hover:border-orange-500/30 transition">
+    <div id={manifest.id === 'kraken' ? 'kraken' : undefined} className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900 px-6 py-5 hover:border-orange-500/30 transition">
       <div className="flex items-start justify-between gap-3 mb-3">
         <div>
           <div className="text-xs uppercase tracking-wider text-zinc-500 mb-1">
