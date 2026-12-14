@@ -12,15 +12,16 @@ export async function GET(req: NextRequest) {
   const auth = await authenticate(req);
   if (!auth) return unauthorized();
   const db = createAdminSupabase();
-  const [profile, orders, krakenStatus] = await Promise.all([
+  const [profile, orders, krakenStatus, krakenAccess] = await Promise.all([
     db.from('astra_broker_profiles').select('broker, mode, order_usd, exposure_usd, daily_usd, price_bps, enabled')
       .eq('user_id', auth.userId).maybeSingle(),
     db.from('astra_broker_orders').select('broker, mode, symbol, side, status, executed_usd, profit_usd, fee_preview_usd, created_at')
       .eq('user_id', auth.userId).order('created_at', { ascending: false }).limit(10),
     daemonAstraKraken(auth.userId),
+    db.from('astra_kraken_access').select('request_id').eq('user_id', auth.userId).maybeSingle(),
   ]);
-  if (profile.error || orders.error) return reply({ error: 'Broker settings are temporarily unavailable' }, 503);
-  return reply({ profile: profile.data, orders: orders.data, krakenStatus });
+  if (profile.error || orders.error || krakenAccess.error) return reply({ error: 'Broker settings are temporarily unavailable' }, 503);
+  return reply({ profile: profile.data, orders: orders.data, krakenStatus, rememberKraken: !!krakenAccess.data });
 }
 
 export async function POST(req: NextRequest) {
@@ -38,8 +39,21 @@ export async function POST(req: NextRequest) {
       return reply({ ok: true });
     }
 
+    if (input?.action === 'forget-kraken') {
+      const forgot = await db.from('astra_kraken_access').delete().eq('user_id', auth.userId);
+      if (forgot.error) throw forgot.error;
+      return reply({ ok: true });
+    }
+
     if (!hasAstraAccess(await getAstraInstall(auth.client, auth.userId)) && !await astraWaiverUntil(auth.userId)) {
       return reply({ error: 'Astra Trading access required' }, 403);
+    }
+    if (input?.action === 'remember-kraken') {
+      const remembered = await db.from('astra_kraken_access')
+        .upsert({ user_id: auth.userId }, { onConflict: 'user_id', ignoreDuplicates: true });
+      if (remembered.error) throw remembered.error;
+      await daemonAstraKraken(auth.userId, true);
+      return reply({ ok: true });
     }
     if (input?.action === 'check-kraken') {
       return reply({ krakenStatus: await daemonAstraKraken(auth.userId, true) });

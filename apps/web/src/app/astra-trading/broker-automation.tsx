@@ -27,7 +27,7 @@ type Order = {
   fee_preview_usd: number | null;
   created_at: string;
 };
-type BrokerState = { profile: Profile | null; orders: Order[]; krakenStatus: AstraKrakenStatus };
+type BrokerState = { profile: Profile | null; orders: Order[]; krakenStatus: AstraKrakenStatus; rememberKraken: boolean };
 
 const krakenDefaults: Record<LimitName, number> = {
   order_usd: ASTRA_KRAKEN_DEFAULT_LIMITS.orderUsd,
@@ -39,7 +39,7 @@ const krakenMessages: Record<AstraKrakenStatus, string> = {
   'missing-keys': 'Save your Kraken API key and secret under Settings → Plugins → Kraken, then unlock trading.',
   locked: 'Unlock your trading session in Settings to use your Kraken key.',
   configured: 'Your Kraken key is saved. Astra will check its permissions before enabling orders.',
-  managed: 'Astra uses a managed Kraken connection. Use Pause broker automation to stop new orders.',
+  managed: 'Astra can use your saved Kraken connection across restarts.',
   ready: 'Kraken is connected and the key has the required trading permissions.',
   permissions: 'In Kraken, allow Query Funds, Query Open Orders & Trades, Query Closed Orders & Trades, and Create & Modify Orders.',
   'broker-error': 'Kraken could not verify your key. Check its secret, expiry and IP restrictions, then try again.',
@@ -113,7 +113,7 @@ export function BrokerAutomation({ access }: { access: boolean }) {
     <details id="broker-automation" className="mt-6 rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
       <summary className="cursor-pointer font-semibold">Broker automation {state?.profile?.enabled && <span className="ml-2 text-sm font-normal text-emerald-300">Enabled</span>}</summary>
       <p className="mt-3 text-sm text-zinc-400">
-        The 50-day BTC and ETH strategy checks for orders in the first 30 minutes after the UTC close. For broker keys saved in your vault, unlock the trading session in <Link href="/settings" className="text-orange-400 hover:underline">Settings</Link>.
+        The 50-day BTC and ETH strategy checks for orders in the first 30 minutes after the UTC close. You can manage your broker keys in <Link href="/settings" className="text-orange-400 hover:underline">Settings</Link>.
       </p>
       <p className="mt-2 text-sm text-zinc-400">
         Live fee preview is 1.5% of positive realized profit after broker fees and average entry cost. Fee collection is inactive.
@@ -134,8 +134,20 @@ export function BrokerAutomation({ access }: { access: boolean }) {
               {krakenStatus === 'missing-keys' && (
                 <Link href="/store#kraken" className="mr-3 text-sm text-orange-400 hover:underline">Get the free Kraken connector</Link>
               )}
-              <button className={control} type="button" disabled={busy}
-                onClick={() => { void update({ action: 'check-kraken' }, ''); }}>Check Kraken connection</button>
+              {state.rememberKraken && krakenStatus === 'locked' && (
+                <p className="text-sm text-zinc-300">Unlock trading once in Settings so Astra can verify and remember your Kraken connection.</p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <button className={control} type="button" disabled={busy}
+                  onClick={() => { void update({ action: 'check-kraken' }, ''); }}>Check Kraken connection</button>
+                {state.rememberKraken ? (
+                  <button className={control} type="button" disabled={busy}
+                    onClick={() => { void update({ action: 'forget-kraken' }, 'Astra will use your vault when trading is unlocked.'); }}>Require vault unlock again</button>
+                ) : (
+                  <button className={control} type="button" disabled={busy || krakenStatus === 'missing-keys'}
+                    onClick={() => { void update({ action: 'remember-kraken' }, ''); }}>Keep Kraken connected for Astra</button>
+                )}
+              </div>
             </div>
           )}
           <div className="grid gap-2 sm:grid-cols-2">

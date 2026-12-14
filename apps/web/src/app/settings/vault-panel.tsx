@@ -9,6 +9,7 @@
  * trading session; it then holds the data key in memory until the session
  * expires, you press Lock, or the daemon restarts.
  */
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import {
   bytesToBase64,
@@ -296,7 +297,7 @@ export function VaultPanel({
           <span className={`text-xs ${session?.unlocked ? 'text-emerald-400' : 'text-amber-300'}`}>{sessionLine}</span>
         </div>
         <p className="text-[11px] text-zinc-500">
-          The daemon can use your keys only while a session is unlocked. It holds the key in memory until the session ends, you lock it, or the daemon restarts; then your strategies pause until you unlock again.
+          The trading session lets the daemon use your vault until the session ends, you lock it, or the daemon restarts. Astra can keep a Kraken connection you choose to save. Manage or pause it in <Link href="/astra-trading?view=paper#broker-automation" className="text-orange-400 hover:underline">Astra broker automation</Link>.
         </p>
         <div className="flex flex-wrap items-center gap-3">
           {vault && (
@@ -309,7 +310,7 @@ export function VaultPanel({
               </button>
             </>
           )}
-          {session?.unlocked && <button className={btnGhost} disabled={busy} onClick={lockTrading}>Lock trading now</button>}
+          {session?.unlocked && <button className={btnGhost} disabled={busy} onClick={lockTrading}>Lock trading session</button>}
         </div>
       </div>
     </section>

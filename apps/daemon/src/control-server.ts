@@ -38,6 +38,7 @@ export interface ControlServerOptions {
   /** Manual equity orders from the terminal. Absent: the /equity routes answer 404. */
   trade?: ManualTrade;
   astraKraken?: (userId: string, verify: boolean) => Promise<AstraKrakenStatus>;
+  onUnlock?: (userId: string) => Promise<void>;
 }
 
 const TRADE_ROUTES: Record<string, ManualTradeAction> = {
@@ -126,6 +127,7 @@ export function createControlHandler(opts: ControlServerOptions) {
             if (verdict !== 'ok') return send(res, 403, { error: 'wrong key' });
             const status = opts.store.unlock(userId, key, clampUnlockTtlSeconds(body.ttlSeconds));
             opts.onChange?.(userId);
+            void opts.onUnlock?.(userId).catch(() => console.warn('[astra-kraken] could not save the always-on connection'));
             console.log(`b1dzd: trading session unlocked ${userId.slice(0, 8)}… until ${status.expiresAt}`);
             return send(res, 200, status);
           } finally {
