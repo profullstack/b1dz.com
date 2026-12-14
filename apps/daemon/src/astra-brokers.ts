@@ -6,6 +6,7 @@ import {
 } from '@b1dz/source-crypto-arb';
 import type { AstraBroker, AstraKrakenStatus, AstraMode, AstraOrderPlan, AstraQuote } from '@b1dz/core/astra-live';
 import type { PaperSymbol } from '@b1dz/core/astra-paper';
+import { getKrakenAccess, readRememberedKraken, saveRememberedKraken, type KrakenAccess } from './astra-kraken-access.js';
 import { refreshOauthTokens } from './brokers.js';
 import { loadUserConfigState } from './user-config.js';
 
@@ -104,16 +105,13 @@ function alpacaPaperBroker(client: AlpacaClient): AstraExecutionBroker {
 
 type KrakenConnection =
   | { status: 'locked' | 'missing-keys'; credentials: null }
-  | { status: 'managed' | 'configured'; credentials: KrakenCredentials };
+  | { status: 'managed' | 'configured'; credentials: KrakenCredentials; pending?: KrakenAccess };
 
-async function krakenConnection(userId: string): Promise<KrakenConnection> {
-  // This credential is provisioned only for the designated Astra account.
-  // General trading workers and the account vault never see it.
-  const managedId = process.env.ASTRA_MANAGED_KRAKEN_USER_ID;
-  if (managedId && userId === managedId) {
-    const key = process.env.ASTRA_MANAGED_KRAKEN_API_KEY?.trim();
-    const secret = process.env.ASTRA_MANAGED_KRAKEN_API_SECRET?.trim();
-    if (key && secret) return { status: 'managed', credentials: { key, secret } };
+async function krakenConnection(userId: string, access?: KrakenAccess | null): Promise<KrakenConnection> {
+  const grant = access === undefined ? await getKrakenAccess(userId) : access;
+  if (grant?.cipher) {
+    const credentials = await readRememberedKraken(userId, grant);
+    if (credentials) return { status: 'managed', credentials };
   }
 
   const state = await loadUserConfigState(userId);
@@ -121,19 +119,33 @@ async function krakenConnection(userId: string): Promise<KrakenConnection> {
   const key = state.config.getUserSecret('KRAKEN_API_KEY');
   const secret = state.config.getUserSecret('KRAKEN_API_SECRET');
   if (!key || !secret) return { status: 'missing-keys', credentials: null };
-  return { status: 'configured', credentials: { key, secret } };
+  return { status: 'configured', credentials: { key, secret }, pending: grant ?? undefined };
+}
+
+async function checkKrakenConnection(userId: string, connection: KrakenConnection): Promise<AstraKrakenStatus> {
+  if (!connection.credentials) return connection.status;
+  let permissions: string[];
+  try {
+    permissions = await getKrakenKeyPermissions(connection.credentials);
+  } catch {
+    return 'broker-error';
+  }
+  if (!['query-funds', 'query-open-trades', 'query-closed-trades', 'modify-trades']
+    .every((permission) => permissions.includes(permission))) return 'permissions';
+
+  if (connection.pending) await saveRememberedKraken(userId, connection.pending, connection.credentials);
+  return 'ready';
 }
 
 export async function checkAstraKraken(userId: string, verify: boolean): Promise<AstraKrakenStatus> {
-  const { status, credentials } = await krakenConnection(userId);
-  if (!verify || !credentials) return status;
+  const connection = await krakenConnection(userId);
+  return verify ? checkKrakenConnection(userId, connection) : connection.status;
+}
 
-  try {
-    const permissions = await getKrakenKeyPermissions(credentials);
-    return ['query-funds', 'query-open-trades', 'query-closed-trades', 'modify-trades']
-      .every((permission) => permissions.includes(permission)) ? 'ready' : 'permissions';
-  } catch {
-    return 'broker-error';
+export async function rememberAstraKrakenOnUnlock(userId: string): Promise<void> {
+  const access = await getKrakenAccess(userId);
+  if (access && !access.cipher) {
+    await checkKrakenConnection(userId, await krakenConnection(userId, access));
   }
 }
 

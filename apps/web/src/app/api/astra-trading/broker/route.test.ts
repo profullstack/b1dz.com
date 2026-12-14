@@ -3,13 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ASTRA_KRAKEN_DEFAULT_LIMITS } from '@b1dz/core/astra-live';
 import { POST } from './route';
 
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), kraken: vi.fn(), rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), kraken: vi.fn(), rpc: vi.fn(), from: vi.fn() }));
 
 vi.mock('@/lib/api-auth', () => ({ authenticate: mocks.auth, unauthorized: () => new Response(null, { status: 401 }) }));
 vi.mock('@/lib/astra-offer', () => ({ astraWaiverUntil: vi.fn() }));
 vi.mock('@/lib/astra-trading', () => ({ getAstraInstall: vi.fn(), hasAstraAccess: () => true }));
 vi.mock('@/lib/daemon-control', () => ({ daemonAstraKraken: mocks.kraken }));
-vi.mock('@/lib/supabase', () => ({ createAdminSupabase: () => ({ rpc: mocks.rpc }) }));
+vi.mock('@/lib/supabase', () => ({ createAdminSupabase: () => ({ rpc: mocks.rpc, from: mocks.from }) }));
 
 const post = (action: string, confirmed?: boolean) => POST(new NextRequest('https://b1dz.com/api/astra-trading/broker', {
   method: 'POST', body: JSON.stringify({ action, confirmed, limits: ASTRA_KRAKEN_DEFAULT_LIMITS }),
@@ -29,6 +29,26 @@ describe('Kraken live enrollment', () => {
       account_id: 'linked-user', venue: 'kraken', execution: 'live',
       order_cap: 25, exposure_cap: 100, daily_cap: 50, price_cap: 50, active: false,
     });
+  });
+
+  it('requests a persistent connection for the signed-in account without activating orders', async () => {
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    mocks.from.mockReturnValue({ upsert });
+    mocks.kraken.mockResolvedValueOnce('locked');
+    expect((await post('remember-kraken')).status).toBe(200);
+    expect(mocks.from).toHaveBeenCalledWith('astra_kraken_access');
+    expect(upsert).toHaveBeenCalledWith({ user_id: 'linked-user' }, { onConflict: 'user_id', ignoreDuplicates: true });
+    expect(mocks.kraken).toHaveBeenCalledWith('linked-user', true);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('revokes the saved connection scoped to the signed-in account', async () => {
+    const eq = vi.fn().mockResolvedValue({ error: null });
+    mocks.from.mockReturnValue({ delete: () => ({ eq }) });
+    expect((await post('forget-kraken')).status).toBe(200);
+    expect(mocks.from).toHaveBeenCalledWith('astra_kraken_access');
+    expect(eq).toHaveBeenCalledWith('user_id', 'linked-user');
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it('requires both explicit opt-in and verified permissions on the user’s connection', async () => {
