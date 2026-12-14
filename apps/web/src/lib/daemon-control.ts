@@ -8,6 +8,8 @@
  * The data key passes through this process in memory only: never logged,
  * never stored, never put in a DB or queue.
  */
+import type { AstraKrakenStatus } from '@b1dz/core/astra-live';
+
 export interface DaemonSessionStatus {
   unlocked: boolean;
   expiresAt: string | null;
@@ -77,5 +79,16 @@ export async function daemonStatus(userId: string): Promise<DaemonSessionStatus>
     return { unlocked: !!b.unlocked, expiresAt: b.expiresAt ?? null, reachable: true };
   } catch {
     return { unlocked: false, expiresAt: null, reachable: false };
+  }
+}
+
+export async function daemonAstraKraken(userId: string, verify = false): Promise<AstraKrakenStatus> {
+  try {
+    const res = await call('/astra/kraken', { userId, verify }, verify ? 20_000 : 5_000);
+    if (!res.ok) return 'offline';
+    const result = await res.json() as { status: AstraKrakenStatus };
+    return result.status;
+  } catch {
+    return 'offline';
   }
 }

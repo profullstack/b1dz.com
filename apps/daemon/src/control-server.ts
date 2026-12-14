@@ -4,6 +4,7 @@
  *   POST /unlock { userId, dataKey (base64 32 bytes), ttlSeconds? }
  *   POST /lock   { userId }
  *   POST /status { userId }
+ *   POST /astra/kraken { userId, verify? }             report readiness without submitting orders
  *   POST /equity/account { userId, broker? }            broker account for the terminal
  *   POST /equity/order   { userId, broker?, ...ticket } place a manual order
  *   POST /equity/cancel  { userId, broker?, orderId }
@@ -20,6 +21,7 @@
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
+import type { AstraKrakenStatus } from '@b1dz/core/astra-live';
 import { clampUnlockTtlSeconds } from '@b1dz/core/sealed-secrets';
 import type { UnlockStore } from './unlock-store.js';
 import type { ManualTrade, ManualTradeAction } from './manual-trade.js';
@@ -35,6 +37,7 @@ export interface ControlServerOptions {
   onChange?: (userId: string) => void;
   /** Manual equity orders from the terminal. Absent: the /equity routes answer 404. */
   trade?: ManualTrade;
+  astraKraken?: (userId: string, verify: boolean) => Promise<AstraKrakenStatus>;
 }
 
 const TRADE_ROUTES: Record<string, ManualTradeAction> = {
@@ -102,6 +105,9 @@ export function createControlHandler(opts: ControlServerOptions) {
       }
 
       switch (req.url) {
+        case '/astra/kraken':
+          if (!opts.astraKraken) return send(res, 404, { error: 'not found' });
+          return send(res, 200, { status: await opts.astraKraken(userId, body.verify === true) });
         case '/status':
           return send(res, 200, opts.store.status(userId));
         case '/lock':

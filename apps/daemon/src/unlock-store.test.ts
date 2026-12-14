@@ -87,6 +87,7 @@ describe('control server', () => {
       token: TOKEN,
       port: 0,
       verifyKey: async (_u, k) => (k.every((b, i) => b === good[i]) ? 'ok' : 'bad-key'),
+      astraKraken: async (userId, verify) => userId === U && verify ? 'ready' : 'configured',
     }) as Server;
     await new Promise((r) => server.once('listening', r));
     const port = (server.address() as { port: number }).port;
@@ -101,6 +102,9 @@ describe('control server', () => {
       expect(ok.body.unlocked).toBe(true);
       expect(JSON.stringify(ok.body)).not.toContain(b64);
       expect((await call(port, '/status', { userId: U }, TOKEN)).body.unlocked).toBe(true);
+      expect((await call(port, '/astra/kraken', { userId: U, verify: true })).status).toBe(401);
+      expect((await call(port, '/astra/kraken', { userId: U }, TOKEN)).body).toEqual({ status: 'configured' });
+      expect((await call(port, '/astra/kraken', { userId: U, verify: true }, TOKEN)).body).toEqual({ status: 'ready' });
       expect((await call(port, '/lock', { userId: U }, TOKEN)).body.unlocked).toBe(false);
       expect(store.get(U)).toBeNull();
     } finally {

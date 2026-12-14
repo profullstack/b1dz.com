@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import { AlpacaApiError, AlpacaClient } from '@b1dz/source-alpaca';
 import {
-  getKrakenAvailableBalances, getKrakenPairDecimals, getKrakenPairMinVolume, getKrakenSettledOrder,
+  getKrakenAvailableBalances, getKrakenKeyPermissions, getKrakenPairDecimals, getKrakenPairMinVolume, getKrakenSettledOrder,
   placeOrder, type KrakenCredentials,
 } from '@b1dz/source-crypto-arb';
-import type { AstraBroker, AstraMode, AstraOrderPlan, AstraQuote } from '@b1dz/core/astra-live';
+import type { AstraBroker, AstraKrakenStatus, AstraMode, AstraOrderPlan, AstraQuote } from '@b1dz/core/astra-live';
 import type { PaperSymbol } from '@b1dz/core/astra-paper';
 import { refreshOauthTokens } from './brokers.js';
-import { loadUserConfigState } from './user-config.js';
+import { loadUserConfigState, type UserConfig } from './user-config.js';
 
 type Assets<T> = Record<PaperSymbol, T>;
 type Fill = { id: string; quantity: string; dollars: string; fee: string };
@@ -102,6 +102,28 @@ function alpacaPaperBroker(client: AlpacaClient): AstraExecutionBroker {
   };
 }
 
+function krakenCredentials(config: UserConfig): KrakenCredentials | null {
+  const key = config.getUserSecret('KRAKEN_API_KEY');
+  const secret = config.getUserSecret('KRAKEN_API_SECRET');
+  return key && secret ? { key, secret } : null;
+}
+
+export async function checkAstraKraken(userId: string, verify: boolean): Promise<AstraKrakenStatus> {
+  const state = await loadUserConfigState(userId);
+  if (state.status === 'locked' || state.status === 'legacy') return 'locked';
+  const credentials = state.status === 'unlocked' ? krakenCredentials(state.config) : null;
+  if (!credentials) return 'missing-keys';
+  if (!verify) return 'configured';
+
+  try {
+    const permissions = await getKrakenKeyPermissions(credentials);
+    return ['query-funds', 'query-open-trades', 'query-closed-trades', 'modify-trades']
+      .every((permission) => permissions.includes(permission)) ? 'ready' : 'permissions';
+  } catch {
+    return 'broker-error';
+  }
+}
+
 export async function astraExecutionBroker(userId: string, broker: AstraBroker, mode: AstraMode): Promise<AstraExecutionBroker | null> {
   let state = await loadUserConfigState(userId);
   if (state.status !== 'unlocked') return null;
@@ -109,9 +131,8 @@ export async function astraExecutionBroker(userId: string, broker: AstraBroker, 
   if (state.status !== 'unlocked') return null;
   const cfg = state.config;
   if (broker === 'kraken' && mode === 'live') {
-    const key = cfg.getUserSecret('KRAKEN_API_KEY');
-    const secret = cfg.getUserSecret('KRAKEN_API_SECRET');
-    return key && secret ? krakenBroker({ key, secret }) : null;
+    const credentials = krakenCredentials(cfg);
+    return credentials ? krakenBroker(credentials) : null;
   }
 
   if (broker === 'alpaca' && mode === 'paper' && cfg.getUserPlain('ALPACA_PAPER') !== 'false' && cfg.getUserPlain('ALPACA_PAPER') !== '0') {

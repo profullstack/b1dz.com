@@ -222,6 +222,12 @@ export async function placeOrder(opts: OrderOpts, credentials?: KrakenCredential
   return krakenPrivate<OrderResult>('/0/private/AddOrder', params, credentials);
 }
 
+/** Return permissions only. Kraken also returns the API key in this response. */
+export async function getKrakenKeyPermissions(credentials: KrakenCredentials): Promise<string[]> {
+  const result = await krakenPrivate<{ permissions: string[] }>('/0/private/GetApiKeyInfo', {}, credentials);
+  return result.permissions;
+}
+
 export function getKrakenAvailableBalances(credentials: KrakenCredentials) {
   return krakenPrivate<Record<string, { balance: string; hold_trade: string }>>('/0/private/BalanceEx', {}, credentials);
 }

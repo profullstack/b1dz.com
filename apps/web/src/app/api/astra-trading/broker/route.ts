@@ -1,7 +1,8 @@
 import type { NextRequest } from 'next/server';
-import { astraBrokerAvailable, parseAstraLimits } from '@b1dz/core/astra-live';
+import { parseAstraLimits } from '@b1dz/core/astra-live';
 import { authenticate, unauthorized } from '@/lib/api-auth';
 import { astraWaiverUntil } from '@/lib/astra-offer';
+import { daemonAstraKraken } from '@/lib/daemon-control';
 import { getAstraInstall, hasAstraAccess } from '@/lib/astra-trading';
 import { createAdminSupabase } from '@/lib/supabase';
 
@@ -11,14 +12,15 @@ export async function GET(req: NextRequest) {
   const auth = await authenticate(req);
   if (!auth) return unauthorized();
   const db = createAdminSupabase();
-  const [profile, orders] = await Promise.all([
+  const [profile, orders, krakenStatus] = await Promise.all([
     db.from('astra_broker_profiles').select('broker, mode, order_usd, exposure_usd, daily_usd, price_bps, enabled')
       .eq('user_id', auth.userId).maybeSingle(),
     db.from('astra_broker_orders').select('broker, mode, symbol, side, status, executed_usd, profit_usd, fee_preview_usd, created_at')
       .eq('user_id', auth.userId).order('created_at', { ascending: false }).limit(10),
+    daemonAstraKraken(auth.userId),
   ]);
   if (profile.error || orders.error) return reply({ error: 'Broker settings are temporarily unavailable' }, 503);
-  return reply({ profile: profile.data, orders: orders.data, krakenLive: astraBrokerAvailable('kraken', 'live', auth.userId) });
+  return reply({ profile: profile.data, orders: orders.data, krakenStatus });
 }
 
 export async function POST(req: NextRequest) {
@@ -39,11 +41,17 @@ export async function POST(req: NextRequest) {
     if (!hasAstraAccess(await getAstraInstall(auth.client, auth.userId)) && !await astraWaiverUntil(auth.userId)) {
       return reply({ error: 'Astra Trading access required' }, 403);
     }
+    if (input?.action === 'check-kraken') {
+      return reply({ krakenStatus: await daemonAstraKraken(auth.userId, true) });
+    }
+
     const limits = parseAstraLimits(input?.limits);
     if (!limits || !['enable', 'save'].includes(input?.action)) return reply({ error: 'Enter valid broker and order limits' }, 400);
     const enable = input.action === 'enable';
-    if (enable && (input.confirmed !== true || !astraBrokerAvailable(limits.broker, limits.mode, auth.userId))) {
-      return reply({ error: 'This broker mode is unavailable or has not been authorized' }, 409);
+    if (enable && input.confirmed !== true) return reply({ error: 'Confirm the broker and limits before enabling orders' }, 409);
+    if (enable && limits.broker === 'kraken') {
+      const krakenStatus = await daemonAstraKraken(auth.userId, true);
+      if (krakenStatus !== 'ready') return reply({ krakenStatus, error: 'Check your Kraken connection before enabling orders' }, 409);
     }
     const result = await db.rpc('save_astra_broker_settings', {
       account_id: auth.userId, venue: limits.broker, execution: limits.mode, order_cap: limits.orderUsd,

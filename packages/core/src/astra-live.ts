@@ -4,6 +4,8 @@ export type AstraBroker = 'kraken' | 'alpaca';
 export const ASTRA_KRAKEN_ORDER_CAP_USD = 100;
 
 export type AstraMode = 'paper' | 'live';
+export type AstraKrakenStatus = 'missing-keys' | 'locked' | 'configured' | 'ready' | 'permissions' | 'broker-error' | 'offline';
+
 export interface AstraLimits {
   broker: AstraBroker;
   mode: AstraMode;
@@ -13,21 +15,23 @@ export interface AstraLimits {
   priceBps: number;
 }
 
+export const ASTRA_KRAKEN_DEFAULT_LIMITS: Readonly<AstraLimits> = {
+  broker: 'kraken', mode: 'live', orderUsd: 25, exposureUsd: 100, dailyUsd: 50, priceBps: 50,
+};
+
+export function astraBrokerSupported(broker: unknown, mode: unknown): boolean {
+  return (broker === 'alpaca' && mode === 'paper') || (broker === 'kraken' && mode === 'live');
+}
+
 export function parseAstraLimits(input: unknown): AstraLimits | null {
   if (!input || typeof input !== 'object') return null;
   const { broker, mode, orderUsd, exposureUsd, dailyUsd, priceBps } = input as AstraLimits;
-  if (broker !== 'kraken' && broker !== 'alpaca') return null;
-  if ((mode !== 'paper' && mode !== 'live') || (mode === 'paper' && broker !== 'alpaca')) return null;
+  if (!astraBrokerSupported(broker, mode)) return null;
   if (![orderUsd, exposureUsd, dailyUsd, priceBps].every(Number.isSafeInteger)) return null;
   const maxOrder = broker === 'kraken' ? ASTRA_KRAKEN_ORDER_CAP_USD : 100_000;
   if (orderUsd < 10 || orderUsd > maxOrder || exposureUsd < orderUsd || exposureUsd > 100_000
     || dailyUsd < orderUsd || dailyUsd > 100_000 || priceBps < 1 || priceBps > 100) return null;
   return { broker, mode, orderUsd, exposureUsd, dailyUsd, priceBps };
-}
-
-export function astraBrokerAvailable(broker: AstraBroker, mode: AstraMode, userId: string): boolean {
-  if (mode === 'paper') return broker === 'alpaca';
-  return broker === 'kraken' && (process.env.ASTRA_KRAKEN_LIVE_APPROVED === '1' || userId === process.env.ASTRA_KRAKEN_PILOT_USER_ID);
 }
 
 export interface AstraQuote {
