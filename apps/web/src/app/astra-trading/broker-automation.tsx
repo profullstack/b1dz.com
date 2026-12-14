@@ -39,6 +39,7 @@ const krakenMessages: Record<AstraKrakenStatus, string> = {
   'missing-keys': 'Save your Kraken API key and secret under Settings → Plugins → Kraken, then unlock trading.',
   locked: 'Unlock your trading session in Settings to use your Kraken key.',
   configured: 'Your Kraken key is saved. Astra will check its permissions before enabling orders.',
+  managed: 'Astra uses a managed Kraken connection. Use Pause broker automation to stop new orders.',
   ready: 'Kraken is connected and the key has the required trading permissions.',
   permissions: 'In Kraken, allow Query Funds, Query Open Orders & Trades, Query Closed Orders & Trades, and Create & Modify Orders.',
   'broker-error': 'Kraken could not verify your key. Check its secret, expiry and IP restrictions, then try again.',
@@ -106,13 +107,13 @@ export function BrokerAutomation({ access }: { access: boolean }) {
   }
 
   const krakenStatus = state?.krakenStatus;
-  const canEnableKraken = krakenStatus === 'ready' || krakenStatus === 'configured';
+  const canEnableKraken = krakenStatus === 'ready' || krakenStatus === 'configured' || krakenStatus === 'managed';
 
   return (
     <details id="broker-automation" className="mt-6 rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
       <summary className="cursor-pointer font-semibold">Broker automation {state?.profile?.enabled && <span className="ml-2 text-sm font-normal text-emerald-300">Enabled</span>}</summary>
       <p className="mt-3 text-sm text-zinc-400">
-        The 50-day BTC and ETH strategy checks for orders in the first 30 minutes after the UTC close. Connect your own broker and keep your trading session unlocked in <Link href="/settings" className="text-orange-400 hover:underline">Settings</Link>.
+        The 50-day BTC and ETH strategy checks for orders in the first 30 minutes after the UTC close. For broker keys saved in your vault, unlock the trading session in <Link href="/settings" className="text-orange-400 hover:underline">Settings</Link>.
       </p>
       <p className="mt-2 text-sm text-zinc-400">
         Live fee preview is 1.5% of positive realized profit after broker fees and average entry cost. Fee collection is inactive.

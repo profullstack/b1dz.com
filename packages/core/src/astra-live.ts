@@ -4,7 +4,7 @@ export type AstraBroker = 'kraken' | 'alpaca';
 export const ASTRA_KRAKEN_ORDER_CAP_USD = 100;
 
 export type AstraMode = 'paper' | 'live';
-export type AstraKrakenStatus = 'missing-keys' | 'locked' | 'configured' | 'ready' | 'permissions' | 'broker-error' | 'offline';
+export type AstraKrakenStatus = 'missing-keys' | 'locked' | 'configured' | 'managed' | 'ready' | 'permissions' | 'broker-error' | 'offline';
 
 export interface AstraLimits {
   broker: AstraBroker;

@@ -7,7 +7,7 @@ import {
 import type { AstraBroker, AstraKrakenStatus, AstraMode, AstraOrderPlan, AstraQuote } from '@b1dz/core/astra-live';
 import type { PaperSymbol } from '@b1dz/core/astra-paper';
 import { refreshOauthTokens } from './brokers.js';
-import { loadUserConfigState, type UserConfig } from './user-config.js';
+import { loadUserConfigState } from './user-config.js';
 
 type Assets<T> = Record<PaperSymbol, T>;
 type Fill = { id: string; quantity: string; dollars: string; fee: string };
@@ -102,18 +102,31 @@ function alpacaPaperBroker(client: AlpacaClient): AstraExecutionBroker {
   };
 }
 
-function krakenCredentials(config: UserConfig): KrakenCredentials | null {
-  const key = config.getUserSecret('KRAKEN_API_KEY');
-  const secret = config.getUserSecret('KRAKEN_API_SECRET');
-  return key && secret ? { key, secret } : null;
+type KrakenConnection =
+  | { status: 'locked' | 'missing-keys'; credentials: null }
+  | { status: 'managed' | 'configured'; credentials: KrakenCredentials };
+
+async function krakenConnection(userId: string): Promise<KrakenConnection> {
+  // This credential is provisioned only for the designated Astra account.
+  // General trading workers and the account vault never see it.
+  const managedId = process.env.ASTRA_MANAGED_KRAKEN_USER_ID;
+  if (managedId && userId === managedId) {
+    const key = process.env.ASTRA_MANAGED_KRAKEN_API_KEY?.trim();
+    const secret = process.env.ASTRA_MANAGED_KRAKEN_API_SECRET?.trim();
+    if (key && secret) return { status: 'managed', credentials: { key, secret } };
+  }
+
+  const state = await loadUserConfigState(userId);
+  if (state.status === 'locked' || state.status === 'legacy') return { status: 'locked', credentials: null };
+  const key = state.config.getUserSecret('KRAKEN_API_KEY');
+  const secret = state.config.getUserSecret('KRAKEN_API_SECRET');
+  if (!key || !secret) return { status: 'missing-keys', credentials: null };
+  return { status: 'configured', credentials: { key, secret } };
 }
 
 export async function checkAstraKraken(userId: string, verify: boolean): Promise<AstraKrakenStatus> {
-  const state = await loadUserConfigState(userId);
-  if (state.status === 'locked' || state.status === 'legacy') return 'locked';
-  const credentials = state.status === 'unlocked' ? krakenCredentials(state.config) : null;
-  if (!credentials) return 'missing-keys';
-  if (!verify) return 'configured';
+  const { status, credentials } = await krakenConnection(userId);
+  if (!verify || !credentials) return status;
 
   try {
     const permissions = await getKrakenKeyPermissions(credentials);
@@ -125,16 +138,16 @@ export async function checkAstraKraken(userId: string, verify: boolean): Promise
 }
 
 export async function astraExecutionBroker(userId: string, broker: AstraBroker, mode: AstraMode): Promise<AstraExecutionBroker | null> {
+  if (broker === 'kraken' && mode === 'live') {
+    const { credentials } = await krakenConnection(userId);
+    return credentials ? krakenBroker(credentials) : null;
+  }
+
   let state = await loadUserConfigState(userId);
   if (state.status !== 'unlocked') return null;
   if (broker === 'alpaca' && await refreshOauthTokens(userId, state.config)) state = await loadUserConfigState(userId);
   if (state.status !== 'unlocked') return null;
   const cfg = state.config;
-  if (broker === 'kraken' && mode === 'live') {
-    const credentials = krakenCredentials(cfg);
-    return credentials ? krakenBroker(credentials) : null;
-  }
-
   if (broker === 'alpaca' && mode === 'paper' && cfg.getUserPlain('ALPACA_PAPER') !== 'false' && cfg.getUserPlain('ALPACA_PAPER') !== '0') {
     const token = cfg.getUserSecret('ALPACA_OAUTH_TOKEN');
     const keyId = cfg.getUserSecret('ALPACA_API_KEY_ID');
