@@ -225,7 +225,7 @@ export function VaultPanel({
       ? 'trading daemon unreachable'
       : session.unlocked
         ? `unlocked until ${new Date(session.expiresAt!).toLocaleString()}`
-        : 'locked: your strategies are paused';
+        : 'vault access locked';
 
   return (
     <section id="vault" className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
