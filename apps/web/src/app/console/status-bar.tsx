@@ -1,7 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { computeStatusFreshness, toneColor } from '@/lib/status-freshness';
+import { useDaemonSession } from '@/lib/use-daemon-session';
 import { putUiSettings } from '@/lib/use-source-state';
 import type { ArbState, TradeState, UiSettings } from '@/lib/source-state-types';
 
@@ -69,7 +71,7 @@ export function StatusBar({ arb, trade, settings, loading, onMutate }: Props) {
   const hasDaemonState = !!(arb?.daemon || trade?.daemon);
   const daemonOnline = freshestTickMs > 0 && (Date.now() - freshestTickMs) < 60_000;
   const daemonVer = arb?.daemon?.version ?? trade?.daemon?.version ?? '?';
-  const lockedDaemon = [trade?.daemon, arb?.daemon].find((d) => d?.status === 'locked');
+  const { session } = useDaemonSession();
   const daemonTone = !hasDaemonState ? 'text-zinc-400' : daemonOnline ? 'text-emerald-400' : 'text-red-400';
   const daemonDot = !hasDaemonState ? 'bg-zinc-500' : daemonOnline ? 'bg-emerald-400' : 'bg-red-400';
 
@@ -117,11 +119,16 @@ export function StatusBar({ arb, trade, settings, loading, onMutate }: Props) {
           <span className={`inline-block h-2 w-2 rounded-full ${daemonDot}`} />
           {hasDaemonState ? (daemonOnline ? 'online' : 'offline') : loading ? 'Connecting…' : 'No live trading data'}
         </span>
-        {lockedDaemon && (
-          <a href="/settings" className="rounded border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-amber-300 hover:bg-amber-500/20" title={lockedDaemon.lockReason ?? 'locked: unlock to resume'}>
-            LOCKED: unlock to resume
-          </a>
+        {session?.reachable && (
+          session.unlocked ? (
+            <span className="text-emerald-400">Trading session unlocked</span>
+          ) : (
+            <Link href="/settings#vault" className="rounded border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-amber-300 hover:bg-amber-500/20">
+              Trading session locked
+            </Link>
+          )
         )}
+        {session?.reachable === false && <span className="text-zinc-400">Trading session status unavailable</span>}
         <span className={visiblePositions.length === 0 ? 'text-zinc-400' : 'text-cyan-400'}>{posStr}</span>
 
         <span className="text-zinc-500">today:</span>
