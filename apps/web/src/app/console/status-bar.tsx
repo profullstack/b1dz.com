@@ -74,6 +74,7 @@ export function StatusBar({ arb, trade, settings, loading, onMutate }: Props) {
   const daemonDot = !hasDaemonState ? 'bg-zinc-500' : daemonOnline ? 'bg-emerald-400' : 'bg-red-400';
 
   const daemonLimitPct = ts?.dailyLossLimitPct ?? 5;
+  const configuredLimitPct = settings?.dailyLossLimitPct ?? daemonLimitPct;
   const tradingEnabled = settings?.tradingEnabled ?? null;
 
   const posStr = visiblePositions.length === 0
@@ -89,7 +90,7 @@ export function StatusBar({ arb, trade, settings, loading, onMutate }: Props) {
     const next = tradingEnabled === true ? false : true;
     const ok = await putUiSettings({
       tradingEnabled: next,
-      dailyLossLimitPct: settings?.dailyLossLimitPct ?? daemonLimitPct,
+      dailyLossLimitPct: configuredLimitPct,
     });
     setBusy(false);
     if (ok) onMutate();
@@ -98,8 +99,7 @@ export function StatusBar({ arb, trade, settings, loading, onMutate }: Props) {
   const adjustLimit = async (delta: number) => {
     if (busy) return;
     setBusy(true);
-    const current = settings?.dailyLossLimitPct ?? daemonLimitPct;
-    const next = Math.max(1, Math.min(100, Math.round((current + delta) * 10) / 10));
+    const next = Math.max(1, Math.min(100, Math.round((configuredLimitPct + delta) * 10) / 10));
     const ok = await putUiSettings({
       tradingEnabled: tradingEnabled,
       dailyLossLimitPct: next,
@@ -148,7 +148,7 @@ export function StatusBar({ arb, trade, settings, loading, onMutate }: Props) {
             HALTED {daemonLimitPct.toFixed(1)}% daily limit
           </span>
         ) : (
-          <span className="text-zinc-500">daily-limit:{daemonLimitPct.toFixed(1)}%</span>
+          <span className="text-zinc-500">daily-limit:{configuredLimitPct.toFixed(1)}%</span>
         )}
 
         {fresh.isStale && (
