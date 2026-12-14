@@ -65,15 +65,16 @@ export function StatusBar({ arb, trade, settings, loading, onMutate }: Props) {
     hasOpenPositions: unrealizedCount > 0,
   });
 
-  const arbLastTickMs = arb?.daemon?.lastTickAt ? new Date(arb.daemon.lastTickAt).getTime() : 0;
-  const tradeLastTickMsForOnline = trade?.daemon?.lastTickAt ? new Date(trade.daemon.lastTickAt).getTime() : 0;
-  const freshestTickMs = Math.max(arbLastTickMs, tradeLastTickMsForOnline);
-  const hasDaemonState = !!(arb?.daemon || trade?.daemon);
-  const daemonOnline = freshestTickMs > 0 && (Date.now() - freshestTickMs) < 60_000;
-  const daemonVer = arb?.daemon?.version ?? trade?.daemon?.version ?? '?';
   const { session } = useDaemonSession();
-  const daemonTone = !hasDaemonState ? 'text-zinc-400' : daemonOnline ? 'text-emerald-400' : 'text-red-400';
-  const daemonDot = !hasDaemonState ? 'bg-zinc-500' : daemonOnline ? 'bg-emerald-400' : 'bg-red-400';
+  const recentWorker = [trade?.daemon, arb?.daemon].find((worker) =>
+    worker?.status === 'running' && Date.now() - Date.parse(worker.lastTickAt) < 60_000,
+  );
+  const serviceLabel = session === null
+    ? 'Checking trading service…'
+    : session.reachable ? 'Trading service online' : 'Trading service unavailable';
+  const serviceTone = session === null
+    ? 'text-zinc-400'
+    : session.reachable ? 'text-emerald-400' : 'text-red-400';
 
   const daemonLimitPct = ts?.dailyLossLimitPct ?? 5;
   const configuredLimitPct = settings?.dailyLossLimitPct ?? daemonLimitPct;
@@ -114,11 +115,9 @@ export function StatusBar({ arb, trade, settings, loading, onMutate }: Props) {
     <div className="sticky top-0 z-20 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2 font-mono text-xs">
         <span className="text-zinc-300">b1dz</span>
-        {hasDaemonState && <span className="text-zinc-500">daemon:v{daemonVer}</span>}
-        <span role="status" className={`flex items-center gap-1 ${daemonTone}`}>
-          <span className={`inline-block h-2 w-2 rounded-full ${daemonDot}`} />
-          {hasDaemonState ? (daemonOnline ? 'online' : 'offline') : loading ? 'Connecting…' : 'No live trading data'}
-        </span>
+        {recentWorker?.version && <span className="text-zinc-500">daemon:v{recentWorker.version}</span>}
+        <span role="status" className={serviceTone}>{serviceLabel}</span>
+        {!loading && !recentWorker && <span className="text-zinc-500">No recent worker data</span>}
         {session?.reachable && (
           session.unlocked ? (
             <span className="text-emerald-400">Trading session unlocked</span>
@@ -128,7 +127,6 @@ export function StatusBar({ arb, trade, settings, loading, onMutate }: Props) {
             </Link>
           )
         )}
-        {session?.reachable === false && <span className="text-zinc-400">Trading session status unavailable</span>}
         <span className={visiblePositions.length === 0 ? 'text-zinc-400' : 'text-cyan-400'}>{posStr}</span>
 
         <span className="text-zinc-500">today:</span>
