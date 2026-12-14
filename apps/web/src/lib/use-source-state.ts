@@ -134,6 +134,16 @@ export function useSourceState(signedInUserId?: string): SourceStateBundle {
         writeLs(userId!, stateRef.current);
       };
 
+      // The runtime stream emits settings while they are cached. Load the
+      // saved row too so a fresh console can start after that cache expires.
+      let receivedSettings = false;
+      void fetch('/api/storage/source-state/crypto-ui-settings', { cache: 'no-store' })
+        .then(async (response) => response.ok ? await response.json() as { value: UiSettings | null } : null)
+        .then((saved) => {
+          if (!cancelled && !receivedSettings && saved?.value) patch('settings', saved.value);
+        })
+        .catch(() => {});
+
       es = new EventSource('/api/stream');
       es.onopen = () => setBundle((prev) => ({ ...prev, loading: false, error: null }));
 
@@ -150,7 +160,11 @@ export function useSourceState(signedInUserId?: string): SourceStateBundle {
       try { patch('pumpfun', JSON.parse(e.data) as PumpfunState); } catch {}
     });
     es.addEventListener('state:settings', (e: MessageEvent) => {
-      try { patch('settings', JSON.parse(e.data) as UiSettings); } catch {}
+      try {
+        const settings = JSON.parse(e.data) as UiSettings;
+        receivedSettings = true;
+        patch('settings', settings);
+      } catch {}
     });
 
       es.onerror = () => {
