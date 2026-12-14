@@ -10,7 +10,8 @@
  * expires, you press Lock, or the daemon restarts.
  */
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useDaemonSession } from '@/lib/use-daemon-session';
 import {
   bytesToBase64,
   createSeal,
@@ -34,8 +35,6 @@ const TTL_OPTIONS: { label: string; seconds: number }[] = [
   { label: '3 days', seconds: 3 * 86400 },
   { label: '7 days (max)', seconds: 7 * 86400 },
 ];
-
-interface SessionStatus { unlocked: boolean; expiresAt: string | null; reachable: boolean }
 
 async function putSettings(body: Record<string, unknown>): Promise<SettingsResponse> {
   const res = await fetch('/api/settings', {
@@ -74,21 +73,7 @@ export function VaultPanel({
   const [changing, setChanging] = useState(false);
   const [ttl, setTtl] = useState(UNLOCK_DEFAULT_TTL_SECONDS);
   const [alsoTrading, setAlsoTrading] = useState(true);
-  const [session, setSession] = useState<SessionStatus | null>(null);
-
-  const refreshSession = useCallback(async () => {
-    try {
-      const res = await fetch('/api/daemon/session', { cache: 'no-store' });
-      if (res.ok) setSession((await res.json()) as SessionStatus);
-    } catch { /* shown as unknown */ }
-  }, []);
-
-  useEffect(() => {
-    if (!data.seal) return;
-    void refreshSession();
-    const t = setInterval(() => { void refreshSession(); }, 30_000);
-    return () => clearInterval(t);
-  }, [data.seal, refreshSession]);
+  const { session, refreshSession } = useDaemonSession(!!data.seal);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -225,13 +210,13 @@ export function VaultPanel({
       ? 'trading daemon unreachable'
       : session.unlocked
         ? `unlocked until ${new Date(session.expiresAt!).toLocaleString()}`
-        : 'vault access locked';
+        : 'trading session locked';
 
   return (
     <section id="vault" className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-zinc-100">Vault</h2>
-        <span className={`text-xs ${vault ? 'text-emerald-400' : 'text-zinc-400'}`}>{vault ? 'unlocked in this tab' : 'locked'}</span>
+        <span className={`text-xs ${vault ? 'text-emerald-400' : 'text-zinc-400'}`}>{vault ? 'unlocked in this tab' : 'browser vault locked'}</span>
       </div>
 
       {!vault && (
@@ -297,7 +282,7 @@ export function VaultPanel({
           <span className={`text-xs ${session?.unlocked ? 'text-emerald-400' : 'text-amber-300'}`}>{sessionLine}</span>
         </div>
         <p className="text-[11px] text-zinc-500">
-          The trading session lets the daemon use your vault until the session ends, you lock it, or the daemon restarts. Astra can keep a Kraken connection you choose to save. Manage or pause it in <Link href="/astra-trading?view=paper#broker-automation" className="text-orange-400 hover:underline">Astra broker automation</Link>.
+          You can leave Settings while your trading session is unlocked. The daemon can use your vault until the session expires, you lock it, or the daemon restarts. Astra can keep a Kraken connection you choose to save. Manage or pause it in <Link href="/astra-trading?view=paper#broker-automation" className="text-orange-400 hover:underline">Astra broker automation</Link>.
         </p>
         <div className="flex flex-wrap items-center gap-3">
           {vault && (
