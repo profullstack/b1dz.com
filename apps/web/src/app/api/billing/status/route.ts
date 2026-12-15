@@ -8,7 +8,7 @@
 import type { NextRequest } from 'next/server';
 import { authenticate, unauthorized } from '@/lib/api-auth';
 import { agentBalanceCents, getEntitlement, userUsage } from '@/lib/entitlements';
-import { monetizationConfig } from '@/lib/monetization';
+import { monetizationConfig, proPrices } from '@/lib/monetization';
 import { createAdminSupabase } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
         dailyQueries: ent.tier === 'pro' ? null : cfg.freeDailyQueries,
       },
       agentCreditUsd: cents / 100,
-      prices: { pro30: cfg.pro30PriceUsd, pro365: cfg.pro365PriceUsd, agentCard: cfg.cardPriceUsd, agentAnalyst: cfg.analystPriceUsd },
+      prices: { ...proPrices(cfg), agentCard: cfg.cardPriceUsd, agentAnalyst: cfg.analystPriceUsd },
     },
     { headers: { 'cache-control': 'no-store' } },
   );

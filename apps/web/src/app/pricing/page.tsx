@@ -1,17 +1,39 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { createServerSupabase } from '@/lib/supabase';
-import { monetizationConfig } from '@/lib/monetization';
+import { monetizationConfig, proPrices } from '@/lib/monetization';
 import { BuyButton } from './buy-button';
+import { FoundingBanner } from './founding-banner';
 
 export const dynamic = 'force-dynamic';
-export const metadata = {
-  title: 'b1dz pricing: Pro passes, free analyst, agent pricing',
-  description: 'b1dz Pro is a prepaid pass paid in crypto through CoinPay: 30 days for $25 or 365 days for $199. The research terminal and quotes are free. Agents pay per call in USDC.',
-  alternates: { canonical: '/pricing' },
-};
 
 const money = (n: number) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
+
+export async function generateMetadata() {
+  const p = proPrices();
+  const prices = `30 days for ${money(p.pro30)} or 365 days for ${money(p.pro365)}`;
+  return {
+    title: 'b1dz pricing: Pro passes, free analyst, agent pricing',
+    description: p.founding.active
+      ? `Founding member pricing, ${p.founding.discountPct}% off b1dz Pro for a limited time: ${prices}, paid in crypto through CoinPay. The research terminal and quotes are free.`
+      : `b1dz Pro is a prepaid pass paid in crypto through CoinPay: ${prices}. The research terminal and quotes are free. Agents pay per call in USDC.`,
+    alternates: { canonical: '/pricing' },
+  };
+}
+
+/** The price line on a Pro card: the regular price struck through while founding pricing runs. */
+function Price({ now, regular, founding }: { now: number; regular: number; founding: boolean }) {
+  return (
+    <p className="mt-1 flex items-baseline gap-2">
+      {founding && <span className="text-lg text-zinc-500 line-through">{money(regular)}</span>}
+      <span className={`text-3xl font-bold ${founding ? 'text-orange-400' : ''}`}>{money(now)}</span>
+    </p>
+  );
+}
+
+function OffBadge({ pct }: { pct: number }) {
+  return <span className="absolute -top-3 right-4 rounded-full bg-orange-500 px-2.5 py-0.5 text-xs font-bold text-black">{pct}% OFF</span>;
+}
 
 export default async function PricingPage({ searchParams }: { searchParams: Promise<{ paid?: string }> }) {
   const sp = await searchParams;
@@ -19,7 +41,9 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
   const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
   const cfg = monetizationConfig();
   const signedIn = !!user;
-  const perMonth365 = cfg.pro365PriceUsd / 12;
+  const p = proPrices(cfg);
+  const founding = p.founding.active;
+  const perMonth365 = p.pro365 / 12;
 
   return (
     <main className="min-h-screen bg-zinc-950 text-zinc-100">
@@ -46,6 +70,12 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
           through CoinPay; nothing renews by itself.
         </p>
 
+        {founding && p.founding.endsAt && (
+          <div className="mt-8">
+            <FoundingBanner endsAt={p.founding.endsAt} discountPct={p.founding.discountPct} />
+          </div>
+        )}
+
         <div className="mt-8 grid gap-4 md:grid-cols-3">
           <section className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
             <h2 className="text-lg font-semibold">Free</h2>
@@ -60,28 +90,31 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
             </div>
           </section>
 
-          <section className="flex flex-col rounded-xl border border-orange-700/60 bg-zinc-900/60 p-5">
+          <section className="relative flex flex-col rounded-xl border border-orange-700/60 bg-zinc-900/60 p-5">
+            {founding && <OffBadge pct={p.founding.discountPct} />}
             <h2 className="text-lg font-semibold">Pro, 30 days</h2>
-            <p className="mt-1 text-3xl font-bold">{money(cfg.pro30PriceUsd)}</p>
+            <Price now={p.pro30} regular={p.regular.pro30} founding={founding} />
+            {founding && <p className="text-xs text-zinc-500">founding member price</p>}
             <ul className="mt-4 flex-1 space-y-2 text-sm text-zinc-300">
               <li>The AI analyst on the latest Claude Opus, no daily limit</li>
               <li>Fair use: up to {money(cfg.proMonthlyCapUsd)} of AI cost per calendar month, then it pauses until the 1st</li>
               <li>No watermark on answers</li>
               <li>Prepaid: adds 30 days to any Pro you already have</li>
             </ul>
-            <div className="mt-5"><BuyButton product="pro-30" label={`Buy 30 days for ${money(cfg.pro30PriceUsd)}`} signedIn={signedIn} primary /></div>
+            <div className="mt-5"><BuyButton product="pro-30" label={`Buy 30 days for ${money(p.pro30)}`} signedIn={signedIn} primary /></div>
           </section>
 
-          <section className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
+          <section className="relative flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
+            {founding && <OffBadge pct={p.founding.discountPct} />}
             <h2 className="text-lg font-semibold">Pro, 365 days</h2>
-            <p className="mt-1 text-3xl font-bold">{money(cfg.pro365PriceUsd)}</p>
+            <Price now={p.pro365} regular={p.regular.pro365} founding={founding} />
             <p className="text-xs text-zinc-500">about {money(Math.round(perMonth365 * 100) / 100)} a month</p>
             <ul className="mt-4 flex-1 space-y-2 text-sm text-zinc-300">
               <li>Everything in Pro for a year</li>
               <li>Same monthly fair-use cap of {money(cfg.proMonthlyCapUsd)} of AI cost</li>
               <li>Prepaid: adds 365 days</li>
             </ul>
-            <div className="mt-5"><BuyButton product="pro-365" label={`Buy 365 days for ${money(cfg.pro365PriceUsd)}`} signedIn={signedIn} /></div>
+            <div className="mt-5"><BuyButton product="pro-365" label={`Buy 365 days for ${money(p.pro365)}`} signedIn={signedIn} /></div>
           </section>
         </div>
 

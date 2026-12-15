@@ -8,7 +8,11 @@ import {
   analystAllowance,
   isAdminUser,
   monetizationConfig,
+  foundingActive,
+  foundingPrice,
   productById,
+  products,
+  proPrices,
   proUntilFromLedger,
   resolveEntitlement,
   testVerdict,
@@ -301,5 +305,38 @@ describe('broker referral links', () => {
     expect(withRef.find((b) => b.id === 'alpaca')).toMatchObject({ url: 'https://alpaca.markets/?ref=x', referral: true });
     expect(withRef.find((b) => b.id === 'kraken')).toMatchObject({ referral: false });
     expect(brokerLinks('not json').length).toBe(plain.length);
+  });
+});
+
+describe('founding member pricing', () => {
+  const base = { ...monetizationConfig(), pro30PriceUsd: 25, pro365PriceUsd: 199, foundingDiscountPct: 50, foundingEndsAt: Date.parse('2027-01-24T00:00:00Z') };
+  const before = Date.parse('2027-01-23T23:59:59Z');
+  const after = Date.parse('2027-01-24T00:00:00Z');
+
+  it('sells Pro at 50% off before the deadline and shows the regular price', () => {
+    const p = proPrices(base, before);
+    expect(p).toMatchObject({ pro30: 12.5, pro365: 99.5, regular: { pro30: 25, pro365: 199 } });
+    expect(p.founding).toEqual({ active: true, discountPct: 50, endsAt: '2027-01-24T00:00:00.000Z' });
+    const prod = products(base, before);
+    expect(prod.find((x) => x.id === 'pro-30')).toMatchObject({ priceUsd: 12.5, label: 'b1dz Pro, 30 days (founding member price)', invoiceKey: 'b1dz:pro-30' });
+    expect(prod.find((x) => x.id === 'pro-365')?.priceUsd).toBe(99.5);
+    // agent credit is never discounted
+    expect(prod.find((x) => x.id === 'agent-credit-10')?.priceUsd).toBe(10);
+  });
+
+  it('goes back to the regular price at the deadline by itself', () => {
+    expect(foundingActive(base, after)).toBe(false);
+    const p = proPrices(base, after);
+    expect(p).toMatchObject({ pro30: 25, pro365: 199, founding: { active: false, endsAt: null } });
+    expect(products(base, after).find((x) => x.id === 'pro-30')).toMatchObject({ priceUsd: 25, label: 'b1dz Pro, 30 days' });
+  });
+
+  it('is off when the discount is 0 or the date is unparseable', () => {
+    expect(foundingActive({ ...base, foundingDiscountPct: 0 }, before)).toBe(false);
+    expect(foundingActive({ ...base, foundingEndsAt: NaN }, before)).toBe(false);
+  });
+
+  it('rounds odd discounts to the cent', () => {
+    expect(foundingPrice(199, { ...base, foundingDiscountPct: 33 })).toBe(133.33);
   });
 });

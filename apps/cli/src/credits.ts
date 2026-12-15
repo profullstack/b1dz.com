@@ -86,7 +86,13 @@ export async function pro() {
   const a = s.analyst;
   console.log(`AI analyst: $${Number(a.monthCostUsd).toFixed(2)} of $${Number(a.monthCapUsd).toFixed(2)} used this month${a.dailyQueries != null ? `, ${a.todayQueries}/${a.dailyQueries} questions today` : ''}`);
   if (s.agentCreditUsd > 0) console.log(`Agent credit: $${Number(s.agentCreditUsd).toFixed(2)}`);
-  console.log(`Pro: $${s.prices.pro30} for 30 days, $${s.prices.pro365} for 365 days: ${base()}/pricing`);
+  const f = s.prices.founding;
+  if (f?.active && s.prices.regular) {
+    const ends = String(f.endsAt).slice(0, 10);
+    console.log(`Pro, founding member price (${f.discountPct}% off until ${ends}): $${s.prices.pro30} for 30 days (regular $${s.prices.regular.pro30}), $${s.prices.pro365} for 365 days (regular $${s.prices.regular.pro365}): ${base()}/pricing`);
+  } else {
+    console.log(`Pro: $${s.prices.pro30} for 30 days, $${s.prices.pro365} for 365 days: ${base()}/pricing`);
+  }
 }
 
 export async function analyst(args: string[]) {
