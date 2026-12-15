@@ -8,6 +8,11 @@
  *     for $199. A pass adds `pro_days` to the credit ledger; credit codes and
  *     invites add the same unit. Pro = the AI analyst (Opus) with a hard cap on
  *     what one user's answers may cost us per calendar month (~$8).
+ *   - Founding member pricing (added 2026-12-15, modelled on 1000x.money):
+ *     until FOUNDING_ENDS_AT, Pro passes sell at FOUNDING_DISCOUNT_PCT off
+ *     (50%: $12.50 / $99.50). The pricing page shows the regular price struck
+ *     through and a countdown; at the deadline checkout goes back to the
+ *     regular price by itself, so the struck-through price is a real one.
  *   - A Profullstack Pass (CoinPay userinfo `pass`) counts as Pro, same cap,
  *     until it expires.
  *   - Free accounts get a small analyst allowance (5/day by default) under a
@@ -39,6 +44,10 @@ export interface MonetizationConfig {
   analystPriceUsd: number;
   pro30PriceUsd: number;
   pro365PriceUsd: number;
+  /** Percent off Pro passes while founding member pricing runs (0 turns it off). */
+  foundingDiscountPct: number;
+  /** When founding member pricing ends (ms since epoch). */
+  foundingEndsAt: number;
   /** Hard cap on one Pro (or Pass) user's Anthropic cost per calendar month (UTC). */
   proMonthlyCapUsd: number;
   /** Free analyst queries per UTC day. */
@@ -63,6 +72,8 @@ export function monetizationConfig(): MonetizationConfig {
     analystPriceUsd: envNum('AGENT_ANALYST_PRICE_USD', 0.35),
     pro30PriceUsd: envNum('PRO_30_PRICE_USD', 25),
     pro365PriceUsd: envNum('PRO_365_PRICE_USD', 199),
+    foundingDiscountPct: Math.min(100, envNum('FOUNDING_DISCOUNT_PCT', 50)),
+    foundingEndsAt: Date.parse(envRaw('FOUNDING_ENDS_AT') ?? '2027-01-24T00:00:00Z'),
     proMonthlyCapUsd: envNum('PRO_AI_MONTHLY_CAP_USD', 8),
     freeDailyQueries: Math.floor(envNum('FREE_ANALYST_DAILY_QUERIES', 5)),
     freeMonthlyCapUsd: envNum('FREE_ANALYST_MONTHLY_CAP_USD', 1),
@@ -72,6 +83,37 @@ export function monetizationConfig(): MonetizationConfig {
     testStart: envRaw('MONETIZATION_TEST_START') ?? '2026-11-25',
     testEnd: envRaw('MONETIZATION_TEST_END') ?? '2027-01-24',
     maxAiCostPerFreeUserUsd: envNum('MONETIZATION_MAX_AI_COST_PER_FREE_USER_USD', 5),
+  };
+}
+
+// ── Founding member pricing ─────────────────────────────────────────────────
+
+/** True while founding member pricing is on: a discount is set and the deadline has not passed. */
+export function foundingActive(cfg: MonetizationConfig = monetizationConfig(), now: number = Date.now()): boolean {
+  return cfg.foundingDiscountPct > 0 && Number.isFinite(cfg.foundingEndsAt) && now < cfg.foundingEndsAt;
+}
+
+/** A regular price after the founding discount, rounded to the cent. */
+export function foundingPrice(regularUsd: number, cfg: MonetizationConfig = monetizationConfig()): number {
+  return Math.round(regularUsd * (100 - cfg.foundingDiscountPct)) / 100;
+}
+
+export interface ProPrices {
+  pro30: number;
+  pro365: number;
+  /** Regular prices, shown struck through while founding pricing runs. */
+  regular: { pro30: number; pro365: number };
+  founding: { active: boolean; discountPct: number; endsAt: string | null };
+}
+
+/** What a Pro pass costs right now, and what it costs once founding pricing ends. */
+export function proPrices(cfg: MonetizationConfig = monetizationConfig(), now: number = Date.now()): ProPrices {
+  const active = foundingActive(cfg, now);
+  return {
+    pro30: active ? foundingPrice(cfg.pro30PriceUsd, cfg) : cfg.pro30PriceUsd,
+    pro365: active ? foundingPrice(cfg.pro365PriceUsd, cfg) : cfg.pro365PriceUsd,
+    regular: { pro30: cfg.pro30PriceUsd, pro365: cfg.pro365PriceUsd },
+    founding: { active, discountPct: active ? cfg.foundingDiscountPct : 0, endsAt: active ? new Date(cfg.foundingEndsAt).toISOString() : null },
   };
 }
 
@@ -93,10 +135,12 @@ export const AGENT_CENTS_UNIT = 'agent_cents';
 /** plugin_invoices.metadata.b1dz_kind for everything sold here. */
 export const PRODUCT_KIND = 'b1dz_product';
 
-export function products(cfg: MonetizationConfig = monetizationConfig()): Product[] {
+export function products(cfg: MonetizationConfig = monetizationConfig(), now: number = Date.now()): Product[] {
+  const p = proPrices(cfg, now);
+  const tag = p.founding.active ? ' (founding member price)' : '';
   return [
-    { id: 'pro-30', invoiceKey: 'b1dz:pro-30', label: 'b1dz Pro, 30 days', priceUsd: cfg.pro30PriceUsd, grant: { unit: PRO_DAYS_UNIT, amount: 30 } },
-    { id: 'pro-365', invoiceKey: 'b1dz:pro-365', label: 'b1dz Pro, 365 days', priceUsd: cfg.pro365PriceUsd, grant: { unit: PRO_DAYS_UNIT, amount: 365 } },
+    { id: 'pro-30', invoiceKey: 'b1dz:pro-30', label: `b1dz Pro, 30 days${tag}`, priceUsd: p.pro30, grant: { unit: PRO_DAYS_UNIT, amount: 30 } },
+    { id: 'pro-365', invoiceKey: 'b1dz:pro-365', label: `b1dz Pro, 365 days${tag}`, priceUsd: p.pro365, grant: { unit: PRO_DAYS_UNIT, amount: 365 } },
     { id: 'agent-credit-10', invoiceKey: 'b1dz:agent-credit-10', label: 'b1dz agent credit, $10', priceUsd: 10, grant: { unit: AGENT_CENTS_UNIT, amount: 1000 } },
     { id: 'agent-credit-50', invoiceKey: 'b1dz:agent-credit-50', label: 'b1dz agent credit, $50', priceUsd: 50, grant: { unit: AGENT_CENTS_UNIT, amount: 5000 } },
   ];
@@ -233,7 +277,7 @@ export function analystAllowance(i: AllowanceInput, cfg: MonetizationConfig): Al
       ok: false,
       status: 429,
       reason: 'free_daily',
-      message: `Free accounts get ${cfg.freeDailyQueries} analyst questions a day, and you have used them. Pro (from $${cfg.pro30PriceUsd}) answers more: b1dz.com/pricing`,
+      message: `Free accounts get ${cfg.freeDailyQueries} analyst questions a day, and you have used them. Pro (from $${proPrices(cfg).pro30}) answers more: b1dz.com/pricing`,
     };
   }
   if (i.monthCostUsd + i.nextCostUsd > cfg.freeMonthlyCapUsd) {
