@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { formatValue, isoDate, pctChange } from './format.js';
-import { Http, csvObjects, firstOf, num, parseCsv } from './http.js';
+import { Http, csvObjects, firstOf, num, parseCsv, retryAfterMs } from './http.js';
 import { parseFredCsv, parseFredJson, fredSeries } from './lib/fred.js';
 import { Registry, createContext } from './registry.js';
 import { cardToCsv, paint, renderCard, renderChart, renderStats, renderTable, wrap } from './render.js';
 import { combine, drawdown, indexed, sma, transformChart, yoy } from './transform.js';
 import { MissingKeyError, SourceError, type AreaModule, type CardDef } from './types.js';
 
-function fakeFetch(handler: (url: string, init?: RequestInit) => { status?: number; body: string }) {
+function fakeFetch(handler: (url: string, init?: RequestInit) => { status?: number; body: string; headers?: Record<string, string> }) {
   const calls: { url: string; init?: RequestInit }[] = [];
   const impl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, init });
-    const { status = 200, body } = handler(url, init);
-    return new Response(body, { status });
+    const { status = 200, body, headers } = handler(url, init);
+    return new Response(body, { status, headers });
   }) as typeof fetch;
   return { impl, calls };
 }
@@ -64,6 +64,107 @@ describe('Http', () => {
     const ua = (i: number) => (calls[i].init?.headers as Record<string, string>)['user-agent'];
     expect(ua(0)).toBe('b1dz-research/test');
     expect(ua(1)).toMatch(/Mozilla/);
+  });
+
+  it('sends Fetch Metadata with the browser user-agent, and not to official hosts', async () => {
+    // Nasdaq holds a Chrome user-agent without sec-fetch-* open until it times out; Yahoo answers it 429.
+    const { impl, calls } = fakeFetch(() => ({ body: '{}' }));
+    const http = new Http({ fetch: impl, hostGapMs: 0 });
+    await http.json('https://api.nasdaq.com/x', { source: 'Nasdaq' });
+    await http.json('https://query1.finance.yahoo.com/x', { source: 'Yahoo' });
+    await http.json('https://data.sec.gov/x', { source: 'SEC' });
+    const h = (i: number) => calls[i].init?.headers as Record<string, string>;
+    for (const i of [0, 1]) expect(h(i)).toMatchObject({ 'sec-fetch-site': 'same-site', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' });
+    expect(h(2)['sec-fetch-mode']).toBeUndefined();
+  });
+
+  it('leaves a host alone after a 429, for longer each time, and recovers', async () => {
+    let clock = 1_000_000;
+    let status = 429;
+    const { impl, calls } = fakeFetch(() => (status === 200 ? { body: 'ok' } : { status, body: 'Too Many Requests' }));
+    const http = new Http({ fetch: impl, hostGapMs: 0, now: () => clock });
+    await expect(http.text('https://y.test/a', { source: 'Y' })).rejects.toMatchObject({ status: 429 });
+    // Other URLs on the host are refused locally: nothing is sent.
+    await expect(http.text('https://y.test/b', { source: 'Y' })).rejects.toMatchObject({ status: 429, message: expect.stringMatching(/not asked again for 60s/) });
+    await expect(http.text('https://y.test/c', { source: 'Y' })).rejects.toThrow(/not asked again/);
+    expect(calls).toHaveLength(1);
+    expect(http.coolingDown()).toEqual([{ host: 'y.test', why: 'rate limited (HTTP 429)', retryInSec: 60 }]);
+    // Refusals that sent nothing are not counted as provider failures.
+    expect(http.health()[0]).toMatchObject({ failed: 1 });
+    // Another host is unaffected.
+    status = 200;
+    await http.text('https://z.test/a', { source: 'Z' });
+    expect(calls).toHaveLength(2);
+
+    // After the cool-down one request goes out; a second 429 doubles the wait.
+    status = 429;
+    clock += 61_000;
+    await expect(http.text('https://y.test/b', { source: 'Y' })).rejects.toMatchObject({ status: 429 });
+    expect(calls).toHaveLength(3);
+    expect(http.coolingDown()[0].retryInSec).toBe(120);
+
+    // Once it answers, the strikes are forgotten.
+    status = 200;
+    clock += 121_000;
+    await expect(http.text('https://y.test/c', { source: 'Y' })).resolves.toBe('ok');
+    expect(http.coolingDown()).toEqual([]);
+    status = 429;
+    await expect(http.text('https://y.test/d', { source: 'Y' })).rejects.toMatchObject({ status: 429 });
+    expect(http.coolingDown()[0].retryInSec).toBe(60);
+  });
+
+  it('honours Retry-After on a 429, within bounds', async () => {
+    const clock = 5_000_000;
+    const { impl } = fakeFetch((url) => ({ status: 429, body: '', headers: { 'retry-after': url.includes('long') ? '86400' : '7' } }));
+    const http = new Http({ fetch: impl, hostGapMs: 0, now: () => clock });
+    await expect(http.text('https://a.test/x', { source: 'A' })).rejects.toThrow();
+    await expect(http.text('https://long.test/long', { source: 'L' })).rejects.toThrow();
+    const cool = Object.fromEntries(http.coolingDown().map((c) => [c.host, c.retryInSec]));
+    expect(cool['a.test']).toBe(7);
+    expect(cool['long.test']).toBe(900);
+    expect(retryAfterMs('120', 0)).toBe(120_000);
+    expect(retryAfterMs(new Date(60_000).toUTCString(), 0)).toBe(60_000);
+    expect(retryAfterMs('soon', 0)).toBeNull();
+    expect(retryAfterMs(null, 0)).toBeNull();
+  });
+
+  it('does not ask a URL that just failed again until the failure memory runs out', async () => {
+    let clock = 1_000;
+    const { impl, calls } = fakeFetch(() => ({ status: 500, body: 'boom' }));
+    const http = new Http({ fetch: impl, hostGapMs: 0, now: () => clock });
+    await expect(http.text('https://x.test/a', { source: 'X' })).rejects.toMatchObject({ status: 500 });
+    await expect(http.text('https://x.test/a', { source: 'X' })).rejects.toMatchObject({ status: 500 });
+    expect(calls).toHaveLength(1);
+    // A different URL on the host is still asked: a 500 is about one resource, not the host.
+    await expect(http.text('https://x.test/b', { source: 'X' })).rejects.toThrow();
+    expect(calls).toHaveLength(2);
+    clock += 21_000;
+    await expect(http.text('https://x.test/a', { source: 'X' })).rejects.toThrow();
+    expect(calls).toHaveLength(3);
+    // Refresh forgets failures too.
+    http.clearCache();
+    await expect(http.text('https://x.test/a', { source: 'X' })).rejects.toThrow();
+    expect(calls).toHaveLength(4);
+  });
+
+  it('stops asking a host that keeps timing out', async () => {
+    let clock = 0;
+    const calls: string[] = [];
+    const impl = ((input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(String(input));
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      });
+    }) as typeof fetch;
+    const http = new Http({ fetch: impl, hostGapMs: 0, now: () => clock });
+    for (const path of ['a', 'b', 'c']) await expect(http.text(`https://slow.test/${path}`, { source: 'Slow', timeoutMs: 5 })).rejects.toThrow(/timed out/);
+    await expect(http.text('https://slow.test/d', { source: 'Slow', timeoutMs: 5 })).rejects.toThrow(/not answering \(timed out\); not asked again for 30s/);
+    expect(calls).toHaveLength(3);
+    // After the cool-down a single further timeout is enough to back off again, for twice as long.
+    clock += 31_000;
+    await expect(http.text('https://slow.test/e', { source: 'Slow', timeoutMs: 5 })).rejects.toThrow(/timed out/);
+    expect(calls).toHaveLength(4);
+    expect(http.coolingDown()[0].retryInSec).toBe(60);
   });
 
   it('sends a JSON body as POST', async () => {

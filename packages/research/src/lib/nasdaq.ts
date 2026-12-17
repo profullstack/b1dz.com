@@ -17,7 +17,7 @@ interface Envelope<T> {
 
 /** GET an api.nasdaq.com path (starting with "/api/") and unwrap the envelope. */
 export async function nasdaqGet<T>(ctx: Ctx, path: string, ttl = 300): Promise<T> {
-  const body = await ctx.http.json<Envelope<T>>(`https://api.nasdaq.com${path}`, { source: NASDAQ, ttl });
+  const body = await ctx.http.json<Envelope<T>>(`https://api.nasdaq.com${path}`, { source: NASDAQ, ttl, timeoutMs: 10_000 });
   if (body.data === null || body.data === undefined) {
     const why = body.status?.bCodeMessage?.map((m) => m.errorMessage).filter(Boolean).join('; ') || 'no data';
     throw new SourceError(NASDAQ, why);
