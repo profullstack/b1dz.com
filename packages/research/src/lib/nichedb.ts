@@ -48,7 +48,7 @@ export function parseNichedbHistory(body: unknown): NichedbBar[] {
 /** Throws when nichedb has no history for the symbol or the history is stale. */
 export async function nichedbBars(ctx: Ctx, symbol: string): Promise<NichedbBar[]> {
   const url = `${BASE}?collection=markets&kind=history&tags=${encodeURIComponent(nichedbTag(symbol))}&limit=1`;
-  const bars = parseNichedbHistory(await ctx.http.json<unknown>(url, { source: NICHEDB, ttl: 1800 }));
+  const bars = parseNichedbHistory(await ctx.http.json<unknown>(url, { source: NICHEDB, ttl: 1800, timeoutMs: 10_000 }));
   if (!bars.length) throw new SourceError(NICHEDB, `no history for ${symbol}`);
   if (ctx.now().getTime() - bars[bars.length - 1].t > MAX_AGE_DAYS * DAY) throw new SourceError(NICHEDB, `history for ${symbol} is stale`);
   return bars;
@@ -97,5 +97,5 @@ export function parseNichedbNews(body: unknown): NichedbHeadline[] {
 export async function nichedbNews(ctx: Ctx, symbol?: string, limit = 25): Promise<NichedbHeadline[]> {
   const tag = symbol ? `&tags=${encodeURIComponent(symbol.trim().toLowerCase().replace(/-/g, '.'))}` : '';
   const url = `${BASE}?collection=markets&kind=market-news${tag}&sort=published&order=desc&limit=${Math.min(100, Math.max(1, limit))}`;
-  return parseNichedbNews(await ctx.http.json<unknown>(url, { source: NICHEDB_NEWS, ttl: 300 }));
+  return parseNichedbNews(await ctx.http.json<unknown>(url, { source: NICHEDB_NEWS, ttl: 300, timeoutMs: 10_000 }));
 }

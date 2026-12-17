@@ -45,7 +45,7 @@ export interface HttpOptions {
 /**
  * Sent to hosts that only answer browsers. The Fetch Metadata headers go with
  * it: Nasdaq's edge holds a request that has a Chrome user-agent and no
- * sec-fetch-* open until it times out, and Yahoo answers it with HTTP 429.
+ * sec-fetch-* open until it times out.
  */
 const BROWSER_HEADERS: Record<string, string> = {
   'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -70,8 +70,12 @@ export function retryAfterMs(value: string | null | undefined, now: number): num
   return Number.isNaN(at) ? null : Math.max(0, at - now);
 }
 
-/** Hosts that ask automated clients to identify themselves rather than look like a browser. */
-const DESCRIPTIVE_HOSTS = /(^|\.)(stlouisfed\.org|sec\.gov|treasury\.gov|federalreserve\.gov|bankofcanada\.ca|europa\.eu|bis\.org|imf\.org|oecd\.org)$/;
+/**
+ * Hosts that ask automated clients to identify themselves rather than look
+ * like a browser. Yahoo is here because it answers any Chrome user-agent that
+ * arrives without its cookies with HTTP 429, and a plain client with 200.
+ */
+const DESCRIPTIVE_HOSTS = /(^|\.)(finance\.yahoo\.com|stlouisfed\.org|sec\.gov|treasury\.gov|federalreserve\.gov|bankofcanada\.ca|europa\.eu|bis\.org|imf\.org|oecd\.org)$/;
 
 interface CacheEntry {
   at: number;

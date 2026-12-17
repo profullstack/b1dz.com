@@ -44,7 +44,8 @@ describe('Http', () => {
     const { impl } = fakeFetch((url) => (url.includes('bad') ? { status: 429, body: 'slow down' } : { body: 'ok' }));
     const http = new Http({ fetch: impl, hostGapMs: 0 });
     await expect(http.text('https://x.test/bad', { source: 'Blocked' })).rejects.toMatchObject({ name: 'SourceError', source: 'Blocked', status: 429 });
-    await http.text('https://x.test/good', { source: 'Fine' });
+    // A different host: the one that answered 429 is being left alone.
+    await http.text('https://fine.test/good', { source: 'Fine' });
     const health = Object.fromEntries(http.health().map((h) => [h.source, h]));
     expect(health.Blocked).toMatchObject({ ok: 0, failed: 1, lastError: 'rate limited (HTTP 429)' });
     expect(health.Fine).toMatchObject({ ok: 1, failed: 0 });
@@ -66,16 +67,21 @@ describe('Http', () => {
     expect(ua(1)).toMatch(/Mozilla/);
   });
 
-  it('sends Fetch Metadata with the browser user-agent, and not to official hosts', async () => {
-    // Nasdaq holds a Chrome user-agent without sec-fetch-* open until it times out; Yahoo answers it 429.
+  it('sends Fetch Metadata with the browser user-agent, and identifies itself to Yahoo', async () => {
+    // Nasdaq holds a Chrome user-agent without sec-fetch-* open until it times out.
+    // Yahoo answers any Chrome user-agent with HTTP 429 and a plain client with 200.
     const { impl, calls } = fakeFetch(() => ({ body: '{}' }));
-    const http = new Http({ fetch: impl, hostGapMs: 0 });
+    const http = new Http({ fetch: impl, hostGapMs: 0, agent: 'b1dz-research/test' });
     await http.json('https://api.nasdaq.com/x', { source: 'Nasdaq' });
     await http.json('https://query1.finance.yahoo.com/x', { source: 'Yahoo' });
     await http.json('https://data.sec.gov/x', { source: 'SEC' });
     const h = (i: number) => calls[i].init?.headers as Record<string, string>;
-    for (const i of [0, 1]) expect(h(i)).toMatchObject({ 'sec-fetch-site': 'same-site', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' });
-    expect(h(2)['sec-fetch-mode']).toBeUndefined();
+    expect(h(0)).toMatchObject({ 'sec-fetch-site': 'same-site', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' });
+    expect(h(0)['user-agent']).toMatch(/Chrome\/\d+\.\d+\.\d+\.\d+ /);
+    for (const i of [1, 2]) {
+      expect(h(i)['user-agent']).toBe('b1dz-research/test');
+      expect(h(i)['sec-fetch-mode']).toBeUndefined();
+    }
   });
 
   it('leaves a host alone after a 429, for longer each time, and recovers', async () => {
