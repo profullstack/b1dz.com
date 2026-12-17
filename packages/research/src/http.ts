@@ -1,7 +1,10 @@
 /**
  * HTTP for research cards: TTL cache, in-flight de-duplication, a polite
  * per-host queue, timeouts, and per-source health for the Data status card.
- * No dependencies; uses the global fetch.
+ * A host that rate limits us (HTTP 429) or keeps timing out is left alone for
+ * a growing cool-down, and a URL that just failed is not asked again for a
+ * few seconds, so a refusing provider is never hammered by page loads and
+ * hover cards. No dependencies; uses the global fetch.
  */
 import { SourceError } from './types.js';
 
@@ -33,18 +36,62 @@ export interface HttpOptions {
   /** Minimum gap between requests to one host, ms. Default 120. */
   hostGapMs?: number;
   maxCacheEntries?: number;
+  /** How long a failed URL is answered from memory instead of asked again, ms. Default 20 000. 0 disables. */
+  failTtlMs?: number;
+  /** Clock, for tests. */
+  now?: () => number;
 }
 
-const BROWSER_UA =
-  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
+/**
+ * Sent to hosts that only answer browsers. The Fetch Metadata headers go with
+ * it: Nasdaq's edge holds a request that has a Chrome user-agent and no
+ * sec-fetch-* open until it times out.
+ */
+const BROWSER_HEADERS: Record<string, string> = {
+  'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  'sec-fetch-site': 'same-site',
+  'sec-fetch-mode': 'cors',
+  'sec-fetch-dest': 'empty',
+};
 
-/** Hosts that ask automated clients to identify themselves rather than look like a browser. */
-const DESCRIPTIVE_HOSTS = /(^|\.)(stlouisfed\.org|sec\.gov|treasury\.gov|federalreserve\.gov|bankofcanada\.ca|europa\.eu|bis\.org|imf\.org|oecd\.org)$/;
+/** First cool-down after a 429 with no Retry-After; doubles per repeat. */
+const COOL_429_MS = 60_000;
+/** Cool-down once a host has timed out `TIMEOUTS_TO_TRIP` times in a row; doubles per repeat. */
+const COOL_TIMEOUT_MS = 30_000;
+const TIMEOUTS_TO_TRIP = 3;
+const COOL_MAX_MS = 15 * 60_000;
+
+/** Retry-After as ms from `now`: seconds or an HTTP date. null when absent or unreadable. */
+export function retryAfterMs(value: string | null | undefined, now: number): number | null {
+  if (!value) return null;
+  const v = value.trim();
+  if (/^\d+$/.test(v)) return Number(v) * 1000;
+  const at = Date.parse(v);
+  return Number.isNaN(at) ? null : Math.max(0, at - now);
+}
+
+/**
+ * Hosts that ask automated clients to identify themselves rather than look
+ * like a browser. Yahoo is here because it answers any Chrome user-agent that
+ * arrives without its cookies with HTTP 429, and a plain client with 200.
+ */
+const DESCRIPTIVE_HOSTS = /(^|\.)(finance\.yahoo\.com|stlouisfed\.org|sec\.gov|treasury\.gov|federalreserve\.gov|bankofcanada\.ca|europa\.eu|bis\.org|imf\.org|oecd\.org)$/;
 
 interface CacheEntry {
   at: number;
   ttl: number;
   body: string;
+}
+
+interface HostState {
+  /** Requests are refused locally until this time. */
+  until: number;
+  why: string;
+  status?: number;
+  /** Cool-downs in a row without a success in between. */
+  strikes: number;
+  /** Timeouts in a row. */
+  timeouts: number;
 }
 
 export class Http {
@@ -56,12 +103,18 @@ export class Http {
   private readonly inflight = new Map<string, Promise<string>>();
   private readonly hostTail = new Map<string, Promise<void>>();
   private readonly healthBySource = new Map<string, SourceHealth>();
+  private readonly hosts = new Map<string, HostState>();
+  private readonly failed = new Map<string, { at: number; error: SourceError }>();
+  private readonly failTtlMs: number;
+  private readonly now: () => number;
 
   constructor(opts: HttpOptions = {}) {
     this.fetchImpl = opts.fetch ?? fetch;
     this.agent = opts.agent ?? 'b1dz-research/0.4 (+https://b1dz.com)';
     this.hostGapMs = opts.hostGapMs ?? 120;
     this.maxCacheEntries = opts.maxCacheEntries ?? 800;
+    this.failTtlMs = opts.failTtlMs ?? 20_000;
+    this.now = opts.now ?? Date.now;
   }
 
   async json<T = unknown>(url: string, opts: RequestOptions): Promise<T> {
@@ -78,14 +131,27 @@ export class Http {
     const ttl = opts.ttl ?? 300;
     const key = `${opts.method ?? 'GET'} ${url} ${opts.body === undefined ? '' : JSON.stringify(opts.body)}`;
     const hit = this.cache.get(key);
-    if (hit && Date.now() - hit.at < hit.ttl * 1000) return hit.body;
+    if (hit && this.now() - hit.at < hit.ttl * 1000) return hit.body;
     const pending = this.inflight.get(key);
     if (pending) return pending;
+    // The same URL failed a moment ago: answer with that failure rather than ask again.
+    const bad = this.failed.get(key);
+    if (bad) {
+      if (this.now() - bad.at < this.failTtlMs) throw bad.error;
+      this.failed.delete(key);
+    }
 
     const run = this.request(url, opts)
       .then((body) => {
-        if (ttl > 0) this.remember(key, { at: Date.now(), ttl, body });
+        if (ttl > 0) this.remember(key, { at: this.now(), ttl, body });
         return body;
+      })
+      .catch((e: unknown) => {
+        if (ttl > 0 && this.failTtlMs > 0 && e instanceof SourceError) {
+          if (this.failed.size >= this.maxCacheEntries) this.failed.clear();
+          this.failed.set(key, { at: this.now(), error: e });
+        }
+        throw e;
       })
       .finally(() => this.inflight.delete(key));
     this.inflight.set(key, run);
@@ -95,6 +161,27 @@ export class Http {
   /** Drop every cached response (the TUI's Refresh). */
   clearCache(): void {
     this.cache.clear();
+    this.failed.clear();
+  }
+
+  /** Hosts being left alone right now, for the Data status card. */
+  coolingDown(): { host: string; why: string; retryInSec: number }[] {
+    const now = this.now();
+    return [...this.hosts.entries()]
+      .filter(([, s]) => s.until > now)
+      .map(([host, s]) => ({ host, why: s.why, retryInSec: Math.ceil((s.until - now) / 1000) }));
+  }
+
+  /** Leave `host` alone for a while. `baseMs` doubles with each cool-down in a row, up to 15 minutes. */
+  private cool(host: string, why: string, baseMs: number, status?: number, exactMs?: number | null): void {
+    const s = this.hosts.get(host) ?? { until: 0, why: '', strikes: 0, timeouts: 0 };
+    s.strikes += 1;
+    const wait = exactMs ?? baseMs * 2 ** (s.strikes - 1);
+    s.until = this.now() + Math.min(COOL_MAX_MS, Math.max(5_000, wait));
+    s.why = why;
+    s.status = status;
+    s.timeouts = 0;
+    this.hosts.set(host, s);
   }
 
   health(): SourceHealth[] {
@@ -124,10 +211,15 @@ export class Http {
     } catch {
       throw new SourceError(opts.source, `bad URL: ${url}`);
     }
+    const state = this.hosts.get(host);
+    if (state && this.now() < state.until) {
+      // Not counted in health: nothing was sent.
+      throw new SourceError(opts.source, `${state.why}; not asked again for ${Math.ceil((state.until - this.now()) / 1000)}s`, state.status);
+    }
     await this.turn(host);
 
     const headers: Record<string, string> = {
-      'user-agent': DESCRIPTIVE_HOSTS.test(host) ? this.agent : BROWSER_UA,
+      ...(DESCRIPTIVE_HOSTS.test(host) ? { 'user-agent': this.agent } : BROWSER_HEADERS),
       'accept-language': 'en-US,en;q=0.9',
       ...opts.headers,
     };
@@ -151,13 +243,26 @@ export class Http {
       if (!res.ok) {
         const why = res.status === 429 ? 'rate limited (HTTP 429)' : `HTTP ${res.status}`;
         this.record(opts.source, why);
+        if (res.status === 429) this.cool(host, why, COOL_429_MS, 429, retryAfterMs(res.headers.get('retry-after'), this.now()));
+        else if (state) state.timeouts = 0;
         throw new SourceError(opts.source, why, res.status);
       }
       this.record(opts.source);
+      // The host answered: forget its strikes, unless a cool-down began while this request was out.
+      const cur = this.hosts.get(host);
+      if (cur && cur.until <= this.now()) this.hosts.delete(host);
       return text;
     } catch (e) {
       if (e instanceof SourceError) throw e;
-      const why = (e as Error).name === 'AbortError' ? 'timed out' : (e as Error).message || 'network error';
+      const timedOut = (e as Error).name === 'AbortError';
+      const why = timedOut ? 'timed out' : (e as Error).message || 'network error';
+      if (timedOut) {
+        const s = this.hosts.get(host) ?? { until: 0, why: '', strikes: 0, timeouts: 0 };
+        s.timeouts += 1;
+        this.hosts.set(host, s);
+        // A host that was just cooled for this is given one try, not three, before the next cool-down.
+        if (s.timeouts >= (s.strikes > 0 ? 1 : TIMEOUTS_TO_TRIP)) this.cool(host, 'not answering (timed out)', COOL_TIMEOUT_MS);
+      }
       this.record(opts.source, why);
       throw new SourceError(opts.source, why);
     } finally {

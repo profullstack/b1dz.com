@@ -18,6 +18,8 @@ export type CardTab = 'chart' | 'news' | 'order';
 
 const WIDTH = 360;
 const TTL_MS = 5 * 60_000;
+/** A failed load is kept this long, so moving the pointer across a row of tickers does not re-ask a provider that just refused. */
+const FAIL_TTL_MS = 45_000;
 
 interface CardBody {
   blocks?: { kind: string }[];
@@ -27,12 +29,12 @@ interface CardBody {
 }
 type Load = { status: 'loading' } | { status: 'ok'; body: CardBody } | { status: 'error'; message: string; auth: boolean };
 
-const cache = new Map<string, { at: number; load: Promise<Load> }>();
+const cache = new Map<string, { at: number; ttl: number; load: Promise<Load> }>();
 
 function loadCard(call: CardCall): Promise<Load> {
   const url = cardUrl(call.id, call.params);
   const hit = cache.get(url);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.load;
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.load;
   const load = fetch(url, { credentials: 'same-origin', headers: { accept: 'application/json' } })
     .then(async (res): Promise<Load> => {
       const body = (await res.json().catch(() => ({}))) as CardBody;
@@ -40,10 +42,11 @@ function loadCard(call: CardCall): Promise<Load> {
       return { status: 'error', message: body.error ?? `HTTP ${res.status}`, auth: res.status === 401 };
     })
     .catch((e): Load => ({ status: 'error', message: (e as Error).message || 'network error', auth: false }));
-  cache.set(url, { at: Date.now(), load });
-  // A failure is not worth remembering: the next hover tries again.
+  const entry = { at: Date.now(), ttl: TTL_MS, load };
+  cache.set(url, entry);
+  // A failure is remembered only briefly: long enough that hovering does not hammer, short enough to recover.
   void load.then((r) => {
-    if (r.status !== 'ok' && cache.get(url)?.load === load) cache.delete(url);
+    if (r.status !== 'ok') entry.ttl = FAIL_TTL_MS;
   });
   return load;
 }
