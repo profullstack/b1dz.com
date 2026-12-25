@@ -40,7 +40,7 @@ const PLUGIN_CONFIG_SCHEMAS = Object.fromEntries(
     'binance-us': {
       secrets: [
         { key: 'BINANCE_US_API_KEY', label: 'API key' },
-        { key: 'BINANCE_US_API_SECRET', label: 'API secret' },
+        { key: 'BINANCE_US_API_SECRET', label: 'API secret', hint: 'The secret key, or for a self generated Ed25519 key its private key on one line (starts with MC4C).' },
       ],
     },
     gemini: {
