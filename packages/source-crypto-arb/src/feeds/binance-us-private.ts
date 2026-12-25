@@ -1,14 +1,13 @@
 /**
  * Binance.US authenticated REST API client.
  *
- * Uses HMAC-SHA256 signing:
- *   signature = HMAC-SHA256(queryString, secret)
+ * Signing (HMAC or Ed25519, by key type) lives in binance-us-sign.ts.
  *   Appended as &signature= to the query string.
  *
  * Reads BINANCE_US_API_KEY and BINANCE_US_API_SECRET from env.
  */
 
-import { createHmac } from 'node:crypto';
+import { signBinanceQuery } from './binance-us-sign.js';
 import { proxyFetch } from './proxy.js';
 
 const BASE = 'https://api.binance.us';
@@ -27,10 +26,6 @@ function getKeys() {
   const secret = process.env.BINANCE_US_API_SECRET;
   if (!key || !secret) throw new Error('BINANCE_US_API_KEY / BINANCE_US_API_SECRET missing from env');
   return { key, secret };
-}
-
-function sign(queryString: string, secret: string): string {
-  return createHmac('sha256', secret).update(queryString).digest('hex');
 }
 
 let serverTimeOffsetMs = 0;
@@ -191,7 +186,7 @@ async function binancePrivate<T>(
       p.recvWindow = DEFAULT_RECV_WINDOW_MS;
 
       const qs = new URLSearchParams(p).toString();
-      const signature = sign(qs, secret);
+      const signature = signBinanceQuery(qs, secret);
       const fullQs = `${qs}&signature=${signature}`;
 
       const url = method === 'GET' || method === 'DELETE'
