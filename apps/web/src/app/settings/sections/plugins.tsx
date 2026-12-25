@@ -1,5 +1,6 @@
 'use client';
 
+import { describeCheck, mergePluginSecrets, type CheckResult } from '@/lib/plugin-secrets';
 import Link from 'next/link';
 import { BrokerLinks } from '@/components/broker-links';
 import { useEffect, useRef, useState } from 'react';
@@ -37,6 +38,9 @@ interface InstalledRow {
   name?: string;
   strategyId?: string;
 }
+
+/** Exchanges the daemon can test with a balance read after a save. */
+const TESTABLE_EXCHANGES = new Set(['kraken', 'binance-us', 'gemini']);
 
 // ── Main component ───────────────────────────────────────────────────────────
 
@@ -92,7 +96,8 @@ export function PluginsSection({
         const plain = await decryptSecretBlob(cryptoKey, data.cipher);
         if (!cancelled) setDecrypted(plain);
       } catch {
-        if (!cancelled) setDecrypted({});
+        // Leave it unopened: treating it as empty would let a save erase every key.
+        if (!cancelled) setDecrypted(null);
       }
     })();
     return () => { cancelled = true; };
@@ -161,7 +166,7 @@ export function PluginsSection({
 
   // ── Per-plugin save ────────────────────────────────────────────────────────
 
-  const savePlugin = (fields: PluginConfigField[]) => async () => {
+  const savePlugin = (fields: PluginConfigField[], pluginId: string) => async () => {
     if (!data) throw new Error('settings not loaded');
     const split = splitConfigSchema(fields);
 
@@ -180,11 +185,9 @@ export function PluginsSection({
         : readPlainBool(data, key);
     }
 
-    const merged: Record<string, string> = { ...(decrypted ?? {}) };
-    for (const { key } of split.secrets) {
-      if (pendingClear[key]) delete merged[key];
-      else if ((secretDrafts[key] ?? '').trim() !== '') merged[key] = secretDrafts[key]!.trim();
-    }
+    const merged = mergePluginSecrets({
+      stored: decrypted, hasCipher: !!data.cipher, fields: split.secrets, drafts: secretDrafts, cleared: pendingClear,
+    });
 
     const next = await saveSettings(
       { plain, secret: Object.keys(merged).length > 0 ? merged : null },
@@ -199,6 +202,13 @@ export function PluginsSection({
     setPlainDrafts(d => { const n = { ...d }; for (const k of specKeys) delete n[k]; return n; });
     setPendingClear(p => { const n = { ...p }; for (const k of specKeys) delete n[k]; return n; });
     setRevealed(r => { const n = { ...r }; for (const k of specKeys) delete n[k]; return n; });
+    if (!TESTABLE_EXCHANGES.has(pluginId)) return undefined;
+    const res = await fetch('/api/settings/exchange-check', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ exchange: pluginId }),
+    }).catch(() => null);
+    return describeCheck(res?.ok ? await res.json().catch(() => ({})) as CheckResult : {});
   };
 
   // ── Field renderers ────────────────────────────────────────────────────────
@@ -427,7 +437,7 @@ export function PluginsSection({
                     <div className="pb-4 pt-1 pl-2">
                         <SectionShell
                           title={`${name} settings`}
-                          onSave={savePlugin(fields)}
+                          onSave={savePlugin(fields, row.plugin_id)}
                         >
                         {oauthProviders[row.plugin_id]?.supported && (
                           <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2">

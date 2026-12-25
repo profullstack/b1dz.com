@@ -38,7 +38,7 @@ if (!url) fail('NEXT_PUBLIC_SUPABASE_URL missing');
 if (!key) fail('SUPABASE_SECRET_KEY missing');
 
 const runtime = new DaemonRuntime({ supabaseUrl: url, supabaseSecretKey: key });
-const control = startControlServer({ store: unlockStore, verifyKey: verifyUnlockKey, onChange: refreshUserConfig, trade: createManualTrade(), astraKraken: checkAstraKraken, onUnlock: rememberAstraKrakenOnUnlock, exchangeCheck: (userId, exchange) => checkExchange(userId, exchange) });
+const control = startControlServer({ store: unlockStore, verifyKey: verifyUnlockKey, onChange: refreshUserConfig, trade: createManualTrade(), astraKraken: checkAstraKraken, onUnlock: rememberAstraKrakenOnUnlock, exchangeCheck: (userId, exchange) => { refreshUserConfig(userId); return checkExchange(userId, exchange); } });
 
 // Periodic memory snapshot — 60s cadence, stderr so it bypasses any
 // log-routing wrappers that filter "[...]" prefixed lines. Lets us

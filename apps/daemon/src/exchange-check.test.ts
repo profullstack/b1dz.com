@@ -31,6 +31,15 @@ describe('checkExchange', () => {
     });
   });
 
+  it('updates dependents only after the key works', async () => {
+    const onReady = vi.fn(async () => { throw new Error('db down'); });
+    expect(await checkExchange('u', 'gemini', state('unlocked', keys), async () => ({}), onReady)).toEqual({ status: 'ready', balances: {} });
+    expect(onReady).toHaveBeenCalledWith('u');
+    onReady.mockClear();
+    await checkExchange('u', 'gemini', state('unlocked', keys), async () => { throw new Error('x'); }, onReady);
+    expect(onReady).not.toHaveBeenCalled();
+  });
+
   it('describes a bad paste without revealing it', () => {
     expect(keyHints([['K', 'abc '], ['S', 'a b']])).toEqual(['K: 3 characters, had spaces around it', 'S: 3 characters, has spaces inside']);
     expect(keyHints([['K', 'abc'], ['S', 'abc\n']])).toContain('the key and the secret are the same value');

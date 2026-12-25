@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { astraExecutionBroker, checkAstraKraken, rememberAstraKrakenOnUnlock } from './astra-brokers.js';
+import { astraExecutionBroker, checkAstraKraken, rememberAstraKrakenOnUnlock, syncAstraKraken } from './astra-brokers.js';
 
 const mocks = vi.hoisted(() => ({
   loadConfig: vi.fn(),
   access: vi.fn(),
   read: vi.fn(),
   save: vi.fn(),
+  forget: vi.fn(),
   permissions: vi.fn(),
   balances: vi.fn(),
   placeOrder: vi.fn(),
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('./astra-kraken-access.js', () => ({
   getKrakenAccess: mocks.access, readRememberedKraken: mocks.read, saveRememberedKraken: mocks.save,
+  forgetRememberedKraken: mocks.forget,
 }));
 vi.mock('./user-config.js', () => ({ loadUserConfigState: mocks.loadConfig }));
 vi.mock('@b1dz/source-crypto-arb', () => ({
@@ -65,6 +67,25 @@ describe('Astra Kraken connection', () => {
     await rememberAstraKrakenOnUnlock('linked-user');
     expect(mocks.save).toHaveBeenCalledExactlyOnceWith('linked-user', pending, keys);
     expect(mocks.placeOrder).not.toHaveBeenCalled();
+  });
+
+  it('replaces its copy when a different working key is saved, and only then', async () => {
+    const vault = (key: string) => mocks.loadConfig.mockResolvedValue({
+      status: 'unlocked',
+      config: { getUserSecret: (name: string) => ({ KRAKEN_API_KEY: key, KRAKEN_API_SECRET: keys.secret })[name] },
+    });
+    vault(keys.key);
+    await syncAstraKraken('linked-user');
+    vault('new-key');
+    mocks.permissions.mockResolvedValueOnce(['query-funds']);
+    await syncAstraKraken('linked-user');
+    await syncAstraKraken('another-account');
+    expect(mocks.forget).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
+
+    await syncAstraKraken('linked-user');
+    expect(mocks.forget).toHaveBeenCalledExactlyOnceWith('linked-user', saved);
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith('linked-user', saved, { key: 'new-key', secret: keys.secret });
   });
 
   it('requires Kraken to accept the key and confirm order permissions', async () => {
