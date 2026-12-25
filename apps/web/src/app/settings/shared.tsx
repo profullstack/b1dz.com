@@ -79,7 +79,8 @@ export async function decryptSecretBlob(
 interface SectionShellProps {
   title: string;
   description?: string;
-  onSave: () => Promise<void>;
+  /** Resolve with a result to show it; throw when nothing was saved. */
+  onSave: () => Promise<void | { ok: boolean; text: string }>;
   children: React.ReactNode;
 }
 
@@ -91,10 +92,10 @@ export function SectionShell({ title, description, onSave, children }: SectionSh
     setBusy(true);
     setStatus({ kind: 'idle' });
     try {
-      await onSave();
-      setStatus({ kind: 'ok', msg: 'saved' });
+      const result = await onSave();
+      setStatus(result ? { kind: result.ok ? 'ok' : 'err', msg: result.text } : { kind: 'ok', msg: 'Saved.' });
     } catch (e) {
-      setStatus({ kind: 'err', msg: (e as Error).message });
+      setStatus({ kind: 'err', msg: `NOT SAVED: ${(e as Error).message}` });
     } finally {
       setBusy(false);
     }
@@ -115,8 +116,8 @@ export function SectionShell({ title, description, onSave, children }: SectionSh
         >
           {busy ? 'saving…' : 'Save'}
         </button>
-        {status.kind === 'ok' && <span className="text-xs text-emerald-400">{status.msg}</span>}
-        {status.kind === 'err' && <span className="text-xs text-red-400">{status.msg}</span>}
+        {status.kind === 'ok' && <p role="status" className="rounded-lg border border-emerald-500/50 bg-emerald-500/10 px-3 py-2 text-base font-semibold text-emerald-300">{status.msg}</p>}
+        {status.kind === 'err' && <p role="alert" className="rounded-lg border border-red-500/60 bg-red-500/10 px-3 py-2 text-base font-semibold text-red-300">{status.msg}</p>}
       </div>
     </section>
   );
@@ -278,6 +279,11 @@ export function SecretRow({
       ) : (
         <input
           type={hasReveal ? 'text' : 'password'}
+          name={field}
+          autoComplete="new-password"
+          data-1p-ignore
+          data-lpignore="true"
+          data-bwignore
           value={draft}
           onChange={(e) => onDraft(e.target.value)}
           placeholder={hasReveal && draft === '' ? revealed : placeholder}

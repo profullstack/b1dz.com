@@ -43,6 +43,13 @@ export async function readRememberedKraken(userId: string, access: KrakenAccess)
   }
 }
 
+/** Drop the stored copy but keep the grant, so a newer key can be saved. */
+export async function forgetRememberedKraken(userId: string, access: KrakenAccess): Promise<void> {
+  const { error } = await db().from('astra_kraken_access').update({ cipher: null })
+    .eq('user_id', userId).eq('request_id', access.request_id);
+  if (error) throw error;
+}
+
 export async function saveRememberedKraken(userId: string, access: KrakenAccess, credentials: KrakenCredentials): Promise<boolean> {
   const key = wrappingKey();
   if (!key) return false;

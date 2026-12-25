@@ -6,7 +6,7 @@ import {
 } from '@b1dz/source-crypto-arb';
 import type { AstraBroker, AstraKrakenStatus, AstraMode, AstraOrderPlan, AstraQuote } from '@b1dz/core/astra-live';
 import type { PaperSymbol } from '@b1dz/core/astra-paper';
-import { getKrakenAccess, readRememberedKraken, saveRememberedKraken, type KrakenAccess } from './astra-kraken-access.js';
+import { forgetRememberedKraken, getKrakenAccess, readRememberedKraken, saveRememberedKraken, type KrakenAccess } from './astra-kraken-access.js';
 import { refreshOauthTokens } from './brokers.js';
 import { loadUserConfigState } from './user-config.js';
 
@@ -140,6 +140,21 @@ async function checkKrakenConnection(userId: string, connection: KrakenConnectio
 export async function checkAstraKraken(userId: string, verify: boolean): Promise<AstraKrakenStatus> {
   const connection = await krakenConnection(userId);
   return verify ? checkKrakenConnection(userId, connection) : connection.status;
+}
+
+/** After the user saves a different Kraken key, replace the copy Astra trades with. */
+export async function syncAstraKraken(userId: string): Promise<void> {
+  const access = await getKrakenAccess(userId);
+  if (!access?.cipher) return;
+  const saved = await krakenConnection(userId, { ...access, cipher: null });
+  if (!saved.credentials) return;
+  // An unreadable copy is as stale as a different one.
+  const current = await readRememberedKraken(userId, access).catch(() => null);
+  if (current?.key === saved.credentials.key && current.secret === saved.credentials.secret) return;
+  // Astra needs trading permissions, not just a readable balance.
+  if (await checkKrakenConnection(userId, { status: 'configured', credentials: saved.credentials }) !== 'ready') return;
+  await forgetRememberedKraken(userId, access);
+  await saveRememberedKraken(userId, access, saved.credentials);
 }
 
 export async function rememberAstraKrakenOnUnlock(userId: string): Promise<void> {

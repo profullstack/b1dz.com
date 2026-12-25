@@ -82,6 +82,17 @@ export async function daemonStatus(userId: string): Promise<DaemonSessionStatus>
   }
 }
 
+export async function daemonExchangeCheck(userId: string, exchange: string): Promise<{ status: string; error?: string }> {
+  try {
+    const res = await call('/exchange/check', { userId, exchange }, 45_000);
+    if (!res.ok) return { status: 'offline' };
+    const { status, error } = await res.json() as { status: string; error?: string };
+    return { status, error };
+  } catch {
+    return { status: 'offline' };
+  }
+}
+
 export async function daemonAstraKraken(userId: string, verify = false): Promise<AstraKrakenStatus> {
   try {
     const res = await call('/astra/kraken', { userId, verify }, verify ? 20_000 : 5_000);
