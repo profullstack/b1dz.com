@@ -1,0 +1,37 @@
+/**
+ * "Do my saved exchange keys work?" Reads the balance with the user's own
+ * unsealed keys and reports the result. Read-only by construction: it only
+ * ever calls the balance endpoints, never a trading worker.
+ */
+import { getBalance as krakenBalance, getBinanceBalance, getGeminiBalance } from '@b1dz/source-crypto-arb';
+import { applyEnvOverlay, loadUserConfigState, type UserConfigState } from './user-config.js';
+
+const EXCHANGES = {
+  kraken: { keys: ['KRAKEN_API_KEY', 'KRAKEN_API_SECRET'], balance: krakenBalance },
+  'binance-us': { keys: ['BINANCE_US_API_KEY', 'BINANCE_US_API_SECRET'], balance: getBinanceBalance },
+  gemini: { keys: ['GEMINI_API_KEY', 'GEMINI_API_SECRET'], balance: getGeminiBalance },
+} as const;
+
+export type CheckableExchange = keyof typeof EXCHANGES;
+export type ExchangeCheck =
+  | { status: 'ready'; balances: Record<string, string> }
+  | { status: 'locked' | 'missing-keys' }
+  | { status: 'error'; error: string };
+
+export const isCheckableExchange = (value: unknown): value is CheckableExchange =>
+  typeof value === 'string' && Object.hasOwn(EXCHANGES, value);
+
+export async function checkExchange(
+  userId: string, exchange: CheckableExchange,
+  loadState: (userId: string) => Promise<UserConfigState> = loadUserConfigState,
+  balance: () => Promise<Record<string, string>> = EXCHANGES[exchange].balance,
+): Promise<ExchangeCheck> {
+  const state = await loadState(userId);
+  if (state.status === 'locked' || state.status === 'legacy') return { status: 'locked' };
+  if (EXCHANGES[exchange].keys.some((key) => !state.config.getUserSecret(key))) return { status: 'missing-keys' };
+  try {
+    return { status: 'ready', balances: await applyEnvOverlay(state.config, balance) };
+  } catch (error) {
+    return { status: 'error', error: (error as Error).message.slice(0, 200) };
+  }
+}

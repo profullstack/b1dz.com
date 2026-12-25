@@ -24,6 +24,7 @@ import { timingSafeEqual } from 'node:crypto';
 import type { AstraKrakenStatus } from '@b1dz/core/astra-live';
 import { clampUnlockTtlSeconds } from '@b1dz/core/sealed-secrets';
 import type { UnlockStore } from './unlock-store.js';
+import { isCheckableExchange, type CheckableExchange, type ExchangeCheck } from './exchange-check.js';
 import type { ManualTrade, ManualTradeAction } from './manual-trade.js';
 
 const MAX_BODY = 4096;
@@ -39,6 +40,8 @@ export interface ControlServerOptions {
   trade?: ManualTrade;
   astraKraken?: (userId: string, verify: boolean) => Promise<AstraKrakenStatus>;
   onUnlock?: (userId: string) => Promise<void>;
+  /** Read-only balance check of the user's saved exchange keys. */
+  exchangeCheck?: (userId: string, exchange: CheckableExchange) => Promise<ExchangeCheck>;
 }
 
 const TRADE_ROUTES: Record<string, ManualTradeAction> = {
@@ -109,6 +112,10 @@ export function createControlHandler(opts: ControlServerOptions) {
         case '/astra/kraken':
           if (!opts.astraKraken) return send(res, 404, { error: 'not found' });
           return send(res, 200, { status: await opts.astraKraken(userId, body.verify === true) });
+        case '/exchange/check':
+          if (!opts.exchangeCheck) return send(res, 404, { error: 'not found' });
+          if (!isCheckableExchange(body.exchange)) return send(res, 400, { error: 'unknown exchange' });
+          return send(res, 200, await opts.exchangeCheck(userId, body.exchange));
         case '/status':
           return send(res, 200, opts.store.status(userId));
         case '/lock':
