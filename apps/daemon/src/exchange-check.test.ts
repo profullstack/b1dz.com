@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkExchange, isCheckableExchange } from './exchange-check.js';
+import { checkExchange, isCheckableExchange, keyHints } from './exchange-check.js';
 import type { UserConfigState } from './user-config.js';
 
 const state = (status: string, secrets: Record<string, string> = {}) => async () => ({
@@ -25,6 +25,14 @@ describe('checkExchange', () => {
     expect(await checkExchange('u', 'gemini', state('unlocked', keys), seen)).toEqual({ status: 'ready', balances: { KEY: 'account-k' } });
     expect(process.env.GEMINI_API_KEY).toBeUndefined();
     const fail = async () => { throw new Error('Gemini /v1/balances: InvalidSignature'); };
-    expect(await checkExchange('u', 'gemini', state('unlocked', keys), fail)).toEqual({ status: 'error', error: 'Gemini /v1/balances: InvalidSignature' });
+    expect(await checkExchange('u', 'gemini', state('unlocked', keys), fail)).toEqual({
+      status: 'error', error: 'Gemini /v1/balances: InvalidSignature',
+      hints: ['GEMINI_API_KEY: 9 characters', 'GEMINI_API_SECRET: 1 characters'],
+    });
+  });
+
+  it('describes a bad paste without revealing it', () => {
+    expect(keyHints([['K', 'abc '], ['S', 'a b']])).toEqual(['K: 3 characters, had spaces around it', 'S: 3 characters, has spaces inside']);
+    expect(keyHints([['K', 'abc'], ['S', 'abc\n']])).toContain('the key and the secret are the same value');
   });
 });

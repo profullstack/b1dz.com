@@ -183,7 +183,7 @@ export function PluginsSection({
     const merged: Record<string, string> = { ...(decrypted ?? {}) };
     for (const { key } of split.secrets) {
       if (pendingClear[key]) delete merged[key];
-      else if ((secretDrafts[key] ?? '').trim() !== '') merged[key] = secretDrafts[key];
+      else if ((secretDrafts[key] ?? '').trim() !== '') merged[key] = secretDrafts[key]!.trim();
     }
 
     const next = await saveSettings(

@@ -450,7 +450,9 @@ function overlayPlan(config: UserConfig): Array<[string, string | null]> {
     const isCredential = CREDENTIAL_OVERLAY_KEYS.has(k);
     // Credentials: this user's secret blob ONLY. Non-credentials (RPC URLs,
     // thresholds): the user's plain value, else keep the operator default.
-    const v = isCredential ? config.getUserSecret(k) : config.getUserPlain(k);
+    // A pasted secret often carries a trailing space or newline. It vanishes
+    // from a request header but breaks an HMAC signature, so drop it here.
+    const v = isCredential ? config.getUserSecret(k)?.trim() : config.getUserPlain(k);
     if (v !== undefined && v !== '') {
       plan.push([k, v]);
     } else if (isCredential) {

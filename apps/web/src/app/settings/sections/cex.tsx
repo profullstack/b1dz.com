@@ -82,7 +82,7 @@ export function CexSection({
       if (pendingClear[f]) {
         delete merged[f];
       } else if ((drafts[f] ?? '').trim() !== '') {
-        merged[f] = drafts[f]!;
+        merged[f] = drafts[f]!.trim();
       }
     }
     const next = await saveSettings(
