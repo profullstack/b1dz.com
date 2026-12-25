@@ -241,6 +241,7 @@ export function SecretRow({
 }) {
   const [revealBusy, setRevealBusy] = useState(false);
   const [revealErr, setRevealErr] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const hasReveal = revealed !== undefined;
   const placeholder = disabled
     ? 'vault locked: unlock above to edit'
@@ -249,6 +250,19 @@ export function SecretRow({
       ? `set, ${length} chars — type to overwrite`
       : `••••••••• (set) — type to overwrite or click reveal`
     : 'unset';
+
+  // A revealed value is shown as a placeholder, which browsers do not let you select.
+  const handleCopy = async () => {
+    if (revealed === undefined) return;
+    setRevealErr(null);
+    try {
+      await navigator.clipboard.writeText(revealed);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setRevealErr('the browser blocked copying');
+    }
+  };
 
   const handleReveal = async () => {
     setRevealBusy(true);
@@ -295,6 +309,15 @@ export function SecretRow({
         {hint && <span className="text-zinc-600">{hint}</span>}
         {revealErr && <span className="text-red-400">{revealErr}</span>}
         <span className="ml-auto flex items-center gap-3">
+          {hasReveal && (
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="rounded border border-orange-500/60 px-3 py-1 text-xs font-semibold text-orange-300 hover:bg-orange-500/10"
+            >
+              {copied ? 'Copied ✓' : 'Copy'}
+            </button>
+          )}
           {isSet && !hasReveal && (
             <button
               type="button"
