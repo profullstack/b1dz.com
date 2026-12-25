@@ -278,6 +278,14 @@ describe('caching', () => {
 });
 
 describe('applyEnvOverlay', () => {
+  it('drops whitespace around a pasted secret', async () => {
+    setSupabaseClientForTesting(fakeClient([await sealedRow(U1, { KRAKEN_API_SECRET: ' pasted\n' })]).client as never);
+    unlockStore.unlock(U1, seals[U1].dek, 3600);
+    let inside: string | undefined;
+    await applyEnvOverlay(await loadUserConfig(U1), async () => { inside = process.env.KRAKEN_API_SECRET; });
+    expect(inside).toBe('pasted');
+  });
+
   it('temporarily overlays unlocked user secrets on process.env, then restores', async () => {
     delete process.env.KRAKEN_API_KEY;
     setSupabaseClientForTesting(fakeClient([await sealedRow(U1, { KRAKEN_API_KEY: 'user-kraken' })]).client as never);

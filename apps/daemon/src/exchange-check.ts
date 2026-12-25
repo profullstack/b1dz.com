@@ -16,10 +16,20 @@ export type CheckableExchange = keyof typeof EXCHANGES;
 export type ExchangeCheck =
   | { status: 'ready'; balances: Record<string, string> }
   | { status: 'locked' | 'missing-keys' }
-  | { status: 'error'; error: string };
+  | { status: 'error'; error: string; hints: string[] };
 
 export const isCheckableExchange = (value: unknown): value is CheckableExchange =>
   typeof value === 'string' && Object.hasOwn(EXCHANGES, value);
+
+/** What a bad paste looks like, without revealing any part of the value. */
+export function keyHints(pairs: Array<[string, string]>): string[] {
+  const hints = pairs.map(([name, value]) => {
+    const inner = value.trim();
+    return `${name}: ${inner.length} characters${inner !== value ? ', had spaces around it' : ''}${/\s/.test(inner) ? ', has spaces inside' : ''}`;
+  });
+  if (new Set(pairs.map(([, value]) => value.trim())).size < pairs.length) hints.push('the key and the secret are the same value');
+  return hints;
+}
 
 export async function checkExchange(
   userId: string, exchange: CheckableExchange,
@@ -32,6 +42,9 @@ export async function checkExchange(
   try {
     return { status: 'ready', balances: await applyEnvOverlay(state.config, balance) };
   } catch (error) {
-    return { status: 'error', error: (error as Error).message.slice(0, 200) };
+    return {
+      status: 'error', error: (error as Error).message.slice(0, 200),
+      hints: keyHints(EXCHANGES[exchange].keys.map((key) => [key, state.config.getUserSecret(key) ?? ''])),
+    };
   }
 }
