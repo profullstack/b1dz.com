@@ -35,24 +35,10 @@ describe('POST /api/strategies/generate', () => {
     vi.clearAllMocks();
     authenticateMock.mockResolvedValue({ userId: 'u1', client: {}, email: 'a@b.c' });
     generateStrategyMock.mockResolvedValue({ definition: { tsp: '0.1', id: 'x' }, description: 'desc' });
-    process.env.ANTHROPIC_API_KEY = 'sk-test';
+    process.env.C0MPUTE_API_KEY = 'ik_live_test';
   });
   afterEach(() => {
-    delete process.env.ANTHROPIC_API_KEY;
-    delete process.env.AI_FALLBACK_URL;
-    delete process.env.AI_FALLBACK_API_KEY;
-    delete process.env.AI_FALLBACK_MODEL;
-  });
-
-  it('passes the cheaper fallback provider through, and runs on it alone without a Claude key', async () => {
-    delete process.env.ANTHROPIC_API_KEY;
-    process.env.AI_FALLBACK_URL = 'https://cf.example/ai/v1';
-    process.env.AI_FALLBACK_API_KEY = 'cf-test';
-    const { POST } = await importRoute();
-    const res = await POST(makeReq(goodBody) as never);
-    expect(res.status).toBe(200);
-    const [, opts] = generateStrategyMock.mock.calls[0]!;
-    expect(opts.fallback).toEqual({ baseUrl: 'https://cf.example/ai/v1', apiKey: 'cf-test', model: '@cf/openai/gpt-oss-120b' });
+    delete process.env.C0MPUTE_API_KEY;
   });
 
   it('401 when unauthenticated', async () => {
@@ -61,8 +47,8 @@ describe('POST /api/strategies/generate', () => {
     expect((await POST(makeReq(goodBody) as never)).status).toBe(401);
   });
 
-  it('503 when no operator key is configured', async () => {
-    delete process.env.ANTHROPIC_API_KEY;
+  it('503 when no c0mpute key is configured', async () => {
+    delete process.env.C0MPUTE_API_KEY;
     const { POST } = await importRoute();
     expect((await POST(makeReq(goodBody) as never)).status).toBe(503);
   });
@@ -85,14 +71,14 @@ describe('POST /api/strategies/generate', () => {
     expect((await res.json()).error).toMatch(/invalid strategy/);
   });
 
-  it('503 with a plain message when the operator key is over its spend limit', async () => {
+  it('503 with a plain message when the network cannot answer', async () => {
     generateStrategyMock.mockRejectedValueOnce(
-      new Error('anthropic http 400: {"type":"error","error":{"message":"You have reached your specified API usage limits."}}'),
+      new Error('c0mpute http 503: no live node'),
     );
     const { POST } = await importRoute();
     const res = await POST(makeReq(goodBody) as never);
     expect(res.status).toBe(503);
-    expect((await res.json()).error).toMatch(/spend limit/);
+    expect((await res.json()).error).toMatch(/could not answer/);
   });
 
   it('429 after exceeding the per-user rate limit', async () => {

@@ -121,7 +121,7 @@ const TOOLS = [
     name: 'research_analyst',
     title: 'Ask the AI analyst',
     description:
-      'Ask the b1dz AI analyst (latest Claude Opus) a market question. It answers from research cards: pass cards [{id, params}] (at most 4) or let it pick them. Returns the answer and the cards and sources it used. Costs $0.35 USDC per query, drawn from the account\'s prepaid agent credit or paid by x402 (HTTP 402 with an offer otherwise). Research only, not investment advice.',
+      'Ask the b1dz AI analyst (open models on the c0mpute network) a market question. It answers from research cards: pass cards [{id, params}] (at most 4) or let it pick them. Returns the answer and the cards and sources it used. Costs $0.35 USDC per query, drawn from the account\'s prepaid agent credit or paid by x402 (HTTP 402 with an offer otherwise). Research only, not investment advice.',
     inputSchema: {
       type: 'object',
       properties: {

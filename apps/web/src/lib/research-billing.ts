@@ -5,8 +5,7 @@
  */
 import { cardBilling, registry, type CardRun } from '@b1dz/research';
 import { chargeAgent, settleAfter, supabasePayStore, type Charge, type Payer, type PayResult, type PayStore } from './agent-pay';
-import { NOMINAL_FALLBACK_MODEL, analystMaxTokens, analystWorstCase, answerAnalyst, prepareAnalyst, type AnalystDeps, type C0mputeAsk, type FetchLike } from './analyst';
-import { worstCaseCostUsd } from './monetization';
+import { answerAnalyst, prepareAnalyst, type AnalystDeps, type C0mputeAsk } from './analyst';
 import { getCreditDeps } from './credits';
 import { freeGlobalMonthCost, getEntitlement, recordUsage, userUsage } from './entitlements';
 import { analystAllowance, monetizationConfig, watermark, type Tier } from './monetization';
@@ -97,7 +96,7 @@ function defaultC0mpute(): C0mputeAsk | null {
   if (!env['C0MPUTE_API_KEY'] || /^(1|true|yes|on)$/i.test(env['C0MPUTE_DISABLED'] ?? '')) return null;
   return async (req) => {
     const { c0mputeOnly } = await import('./advisor');
-    const r = await c0mputeOnly({ ...req, feature: 'b1dz-analyst', timeoutMs: 60_000 });
+    const r = await c0mputeOnly({ ...req, feature: 'b1dz-analyst', timeoutMs: 110_000 });
     return { text: r.text, model: r.model, inputTokens: r.usage.inputTokens, outputTokens: r.usage.outputTokens };
   };
 }
@@ -118,27 +117,19 @@ export async function askAnalystFor(
   caller: ResearchCaller,
   req: { headers: Headers },
   input: { question?: unknown; cards?: unknown },
-  opts: { fetchImpl?: FetchLike; deps?: AnalystDeps; c0mpute?: C0mputeAsk | null } = {},
+  opts: { deps?: AnalystDeps; c0mpute?: C0mputeAsk | null } = {},
 ): Promise<Outcome<AnalystResult>> {
   const question = typeof input.question === 'string' ? input.question.trim() : '';
   if (!question) return { status: 400, body: { error: 'question is required' }, headers: {} };
   if (question.length > 2000) return { status: 400, body: { error: 'question is too long (2,000 characters at most)' }, headers: {} };
-  const apiKey = (process.env as Record<string, string | undefined>)['ANTHROPIC_API_KEY'] ?? '';
-  // House rule: c0mpute first, Claude as the fallback. Either one is enough to answer.
   const c0mpute = opts.c0mpute === undefined ? defaultC0mpute() : opts.c0mpute;
-  if (!apiKey && !c0mpute) return { status: 503, body: { error: 'The analyst is not configured on this server.' }, headers: {} };
-  // The worst case is priced as a Claude answer, whichever provider ends up answering.
-  const worstCase = async (prepared: Awaited<ReturnType<typeof prepareAnalyst>>) =>
-    apiKey
-      ? analystWorstCase(apiKey, prepared, fetchImpl)
-      : { model: NOMINAL_FALLBACK_MODEL, worstCaseUsd: worstCaseCostUsd(NOMINAL_FALLBACK_MODEL, prepared.promptChars, analystMaxTokens()) };
-  const fetchImpl = opts.fetchImpl ?? (fetch as unknown as FetchLike);
+  if (!c0mpute) return { status: 503, body: { error: 'The analyst is not configured on this server.' }, headers: {} };
   const deps = opts.deps ?? analystDeps();
   const cfg = monetizationConfig();
   const admin = createAdminSupabase();
 
   if (caller.kind !== 'user') {
-    // Agents pay per query; the price covers the worst-case Opus cost.
+    // Agents pay per query; the price is fixed.
     const charge: Charge = { resource: 'research/analyst', priceUsd: cfg.analystPriceUsd, description: 'b1dz AI analyst query' };
     const payer = payerOf(caller);
     const store = await payStore();
@@ -146,8 +137,7 @@ export async function askAnalystFor(
     if (!paid.ok) return { status: paid.status, body: paid.body, headers: paid.headers };
     try {
       const prepared = await prepareAnalyst({ question, cards: input.cards }, deps);
-      const { model } = await worstCase(prepared);
-      const a = await answerAnalyst(prepared, { c0mpute, apiKey, model, fetchImpl });
+      const a = await answerAnalyst(prepared, c0mpute);
       await recordUsage(admin, { userId: payer.userId, tier: 'agent', model: a.model, usage: a.usage, costUsd: a.costUsd, agentTokenId: payer.agentTokenId });
       await settleAfter(store, paid, payer, charge, true);
       return { status: 200, body: { answer: a.answer, tier: 'agent', sources: prepared.sources, model: a.model }, headers: paid.headers };
@@ -169,18 +159,14 @@ export async function askAnalystFor(
       monthCapUsd: capUsd,
       ...(ent.tier === 'free' ? { todayQueries: usage.todayQueries, dailyQueries: cfg.freeDailyQueries } : {}),
     };
-    // Cheap checks first (daily count, caps already reached) before any card runs.
+    // Daily count and caps already reached, before any card runs. A c0mpute answer adds no cost.
     const early = analystAllowance({ tier: ent.tier, monthCostUsd: usage.monthCostUsd, todayQueries: usage.todayQueries, freeGlobalMonthCostUsd: pool, nextCostUsd: 0 }, cfg);
     if (!early.ok) return { status: early.status, body: { error: early.message, reason: early.reason, allowance: allowanceInfo }, headers: {} };
 
     const prepared = await prepareAnalyst({ question, cards: input.cards }, deps);
-    const { model, worstCaseUsd } = await worstCase(prepared);
-    const verdict = analystAllowance({ tier: ent.tier, monthCostUsd: usage.monthCostUsd, todayQueries: usage.todayQueries, freeGlobalMonthCostUsd: pool, nextCostUsd: worstCaseUsd }, cfg);
-    if (!verdict.ok) return { status: verdict.status, body: { error: verdict.message, reason: verdict.reason, allowance: allowanceInfo }, headers: {} };
-
     let a;
     try {
-      a = await answerAnalyst(prepared, { c0mpute, apiKey, model, fetchImpl });
+      a = await answerAnalyst(prepared, c0mpute);
     } catch (e) {
       console.error('[analyst] call failed', (e as Error).message);
       return { status: 502, body: { error: 'The analyst could not answer right now. Try again in a minute.' }, headers: {} };

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SearchHit } from '@b1dz/research';
-import { C0MPUTE_CARD_CHARS, REPORT_PROMPT, REPORT_QUESTION, SYSTEM_PROMPT, answerAnalyst, findSecurity, pickCards, prepareAnalyst, TECHNICAL_QUESTION, withAdvis0r, type C0mputeAsk, type FetchLike } from './analyst';
+import { C0MPUTE_CARD_CHARS, REPORT_PROMPT, REPORT_QUESTION, SYSTEM_PROMPT, answerAnalyst, findSecurity, pickCards, prepareAnalyst, TECHNICAL_QUESTION, withAdvis0r, type C0mputeAsk } from './analyst';
 
 const hit = (dashboard: string, symbol: string): SearchHit => ({ kind: 'security', label: symbol, dashboard, params: { symbol } });
 
@@ -27,58 +27,31 @@ describe('analyst card picking', () => {
   });
 });
 
-describe('c0mpute first, Claude as the fallback', () => {
+describe('answers on c0mpute only', () => {
   const deps = { search: async () => [], runCard: async (id: string) => ({ id, title: id, source: 'FRED', text: 'x'.repeat(9000) }) };
   const prep = () => prepareAnalyst({ question: 'is the curve inverted?', cards: [{ id: 'rates.curve' }] }, deps);
-  const claude = (text = 'Claude says yes.') =>
-    vi.fn(async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ model: 'claude-opus-5-5', content: [{ type: 'text', text }], usage: { input_tokens: 2000, output_tokens: 500 } }) })) as unknown as FetchLike & ReturnType<typeof vi.fn>;
-  const dead = vi.fn(async () => ({ ok: false, status: 401, text: async () => '{"error":{"message":"invalid x-api-key"}}' })) as unknown as FetchLike;
   const c0 = (text: string): C0mputeAsk & ReturnType<typeof vi.fn> => vi.fn(async () => ({ text, model: 'qwen3.8:9b', inputTokens: 900, outputTokens: 120 })) as never;
 
-  it('builds a compact copy of the prompt for the smaller models', async () => {
+  it('cuts each card to fit a small context', async () => {
     const p = await prep();
-    expect(p.user.length).toBeGreaterThan(9000);
-    expect(p.userCompact.length).toBeLessThan(C0MPUTE_CARD_CHARS + 400);
-    expect(p.userCompact).toContain('Question: is the curve inverted?');
-    expect(p.userCompact).toContain('Source: FRED');
+    expect(p.user.length).toBeLessThan(C0MPUTE_CARD_CHARS + 400);
+    expect(p.user).toContain('Question: is the curve inverted?');
+    expect(p.user).toContain('Source: FRED');
   });
 
-  it('answers on c0mpute at no cost and never calls Claude', async () => {
-    const fetchImpl = claude();
-    const ask = c0('Inverted since March.');
-    const a = await answerAnalyst(await prep(), { c0mpute: ask, apiKey: 'sk-ant', model: 'claude-opus-5-5', fetchImpl });
+  it('answers at no cost', async () => {
+    const a = await answerAnalyst(await prep(), c0('Inverted since March.'));
     expect(a).toEqual({ answer: 'Inverted since March.', model: 'c0mpute:qwen3.8:9b', usage: { input_tokens: 900, output_tokens: 120 }, costUsd: 0 });
-    expect(fetchImpl).not.toHaveBeenCalled();
-    expect(ask.mock.calls[0][0].user.length).toBeLessThan(C0MPUTE_CARD_CHARS + 400);
   });
 
-  it('falls back to Claude with the full prompt when c0mpute fails or says nothing', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const p = await prep();
-    for (const ask of [vi.fn(async () => { throw new Error('no free node'); }), c0('   ')]) {
-      const fetchImpl = claude();
-      const a = await answerAnalyst(p, { c0mpute: ask as never, apiKey: 'sk-ant', model: 'claude-opus-5-5', fetchImpl });
-      expect(a.answer).toBe('Claude says yes.');
-      expect(a.costUsd).toBeGreaterThan(0);
-      expect(JSON.parse((fetchImpl as never as { mock: { calls: [string, { body: string }][] } }).mock.calls[0][1].body).messages[0].content).toBe(p.user);
-    }
-  });
-
-  it('still answers when the Claude key is dead, which used to take the analyst down', async () => {
-    const a = await answerAnalyst(await prep(), { c0mpute: c0('Inverted.'), apiKey: 'sk-dead', model: 'claude-opus-5-5', fetchImpl: dead });
-    expect(a.answer).toBe('Inverted.');
-  });
-
-  it('with no c0mpute key it is Claude alone, as before', async () => {
-    const a = await answerAnalyst(await prep(), { c0mpute: null, apiKey: 'sk-ant', model: 'claude-opus-5-5', fetchImpl: claude() });
-    expect(a.model).toBe('claude-opus-5-5');
-  });
-
-  it('names both failures when neither provider answers', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const ask = vi.fn(async () => { throw new Error('no free node'); });
-    await expect(answerAnalyst(await prep(), { c0mpute: ask as never, apiKey: 'sk-dead', model: 'claude-opus-5-5', fetchImpl: dead })).rejects.toThrow(/c0mpute: no free node; claude: anthropic http 401/);
-    await expect(answerAnalyst(await prep(), { c0mpute: ask as never, apiKey: '', model: 'claude-opus-5-5', fetchImpl: dead })).rejects.toThrow(/no free node/);
+  it('throws when c0mpute fails or says nothing, and calls no paid provider', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant');
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    await expect(answerAnalyst(await prep(), (async () => { throw new Error('no free node'); }) as never)).rejects.toThrow(/no free node/);
+    await expect(answerAnalyst(await prep(), c0('   '))).rejects.toThrow(/no text/);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockRestore();
+    vi.unstubAllEnvs();
   });
 });
 
@@ -107,7 +80,7 @@ describe('advis0r research rides along for a security', () => {
     const p = await prepareAnalyst({ question: 'is this a good buy?', cards: [{ id: 'equities.snapshot', params: { symbol: 'NVDA' } }] }, deps);
     expect(ran).toEqual(['equities.snapshot:NVDA', 'equities.advis0r:NVDA']);
     expect(p.sources.map((s) => s.source)).toEqual(['Nasdaq', 'advis0r.com']);
-    expect(p.userCompact).toContain('Source: advis0r.com');
+    expect(p.user).toContain('Source: advis0r.com');
   });
 });
 
@@ -135,7 +108,7 @@ describe('a whole-security question gets a complete report', () => {
     for (const h of ['## Bottom line', '## Price and trend', '## Valuation and fundamentals', '## advis0r research', '## Catalysts', '## Risks', '## What would change the picture', '## Sources']) expect(REPORT_PROMPT).toContain(h);
     expect(REPORT_PROMPT).toContain('Do not tell the user to buy, sell or hold');
     const ask = vi.fn(async (_req: { system: string }) => ({ text: '## Bottom line\nMixed.', model: 'qwen', inputTokens: 1, outputTokens: 1 }));
-    await answerAnalyst(p, { c0mpute: ask as never, apiKey: '', model: 'claude-opus-5-5', fetchImpl: (async () => ({ ok: false, status: 500, text: async () => '' })) as never });
+    await answerAnalyst(p, ask as never);
     expect(ask.mock.calls[0][0].system).toBe(REPORT_PROMPT);
   });
 
