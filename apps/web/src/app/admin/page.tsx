@@ -35,10 +35,10 @@ export default async function AdminPage() {
         <p className="mb-6 text-sm text-zinc-400">
           60-day test {cfg.testStart} to {cfg.testEnd}. Trailing 30 days from {windowStart.slice(0, 10)}. Revisit if AI cost per non-paying
           user passes {usd(cfg.maxAiCostPerFreeUserUsd)}/month, founder time goes above 3 hours a week, or prepaid renewals fall short of
-          Anthropic plus server cost.
+          AI plus server cost.
         </p>
 
-        <h2 className="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-zinc-500">AI cost (Anthropic)</h2>
+        <h2 className="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-zinc-500">AI cost</h2>
         <Row label="AI cost per non-paying user" hint={`${m.freeActiveUsers} free users asked`} value={usd(v.costPerFreeUser)} red={v.freeCostRed} />
         <Row label="Free analyst cost" value={usd(m.freeAiCostUsd)} />
         <Row label="Pro analyst cost" value={usd(m.proAiCostUsd)} />

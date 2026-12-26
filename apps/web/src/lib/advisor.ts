@@ -5,12 +5,10 @@
  * (/analyze, /cashflow, /runway, /pnl, /spend, /forecast). b1dz gates them on
  * an active subscription install (user_installed_plugins.paid_until), feeds
  * them the figures the user pastes and, when asked, a snapshot of the user's
- * own b1dz trading account, and runs them on c0mpute first with OpenAI and
- * Claude as fallbacks (@profullstack/ai-providers).
+ * own b1dz trading account, and runs them on c0mpute only
+ * (@profullstack/ai-providers with its paid fallbacks off).
  *
- * Limits: ADVISOR_DAILY_QUERIES answers a day per account, and
- * ADVISOR_PAID_MONTHLY_CAP_USD of paid-fallback cost a month, after which
- * answers come from c0mpute only. Every answer is a row in ai_usage with
+ * Limit: ADVISOR_DAILY_QUERIES answers a day per account. Every answer is a row in ai_usage with
  * kind 'advisor', so it never counts against the Pro analyst cap.
  *
  * Analysis, not financial, tax or legal advice.
@@ -18,7 +16,7 @@
 import { DISCLAIMER, advisorLink, expand, loadCommands, splitCommand } from '@profullstack/agentic-advisor-finance';
 import { createAiProviders, type AiRouter, type TextResult } from '@profullstack/ai-providers';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { dayStart, isAdminUser, modelPrice, monthStart } from './monetization';
+import { dayStart, isAdminUser, monthStart } from './monetization';
 
 export const ADVISOR_PLUGIN_ID = 'agentic-advisor-finance';
 export const ADVISOR_KIND = 'advisor';
@@ -37,7 +35,6 @@ function envNum(name: string, fallback: number): number {
 
 export interface AdvisorConfig {
   dailyQueries: number;
-  paidMonthlyCapUsd: number;
   maxDataChars: number;
   maxTokens: number;
 }
@@ -45,7 +42,6 @@ export interface AdvisorConfig {
 export function advisorConfig(): AdvisorConfig {
   return {
     dailyQueries: Math.floor(envNum('ADVISOR_DAILY_QUERIES', 40)),
-    paidMonthlyCapUsd: envNum('ADVISOR_PAID_MONTHLY_CAP_USD', 5),
     maxDataChars: Math.floor(envNum('ADVISOR_MAX_DATA_CHARS', 40_000)),
     maxTokens: Math.max(500, Math.min(8000, Math.floor(envNum('ADVISOR_MAX_TOKENS', 3000)))),
   };
@@ -119,18 +115,6 @@ export async function readAdvisorUsage(db: Db, userId: string, now: number): Pro
     todayQueries: rows.filter((r) => Date.parse(r.at) >= today).length,
     monthPaidCostUsd: rows.reduce((s, r) => s + Number(r.cost_usd || 0), 0),
   };
-}
-
-/** USD per million tokens for the paid fallbacks. c0mpute jobs are not billed per answer here. */
-const OPENAI_PRICES: { match: RegExp; input: number; output: number }[] = [
-  { match: /^gpt-5-mini/, input: 0.25, output: 2 },
-  { match: /^gpt-5-nano/, input: 0.05, output: 0.4 },
-];
-
-export function advisorCostUsd(provider: string, model: string, usage: { inputTokens: number; outputTokens: number }): number {
-  if (provider === 'c0mpute') return 0;
-  const p = (provider === 'openai' ? OPENAI_PRICES.find((x) => x.match.test(model)) : undefined) ?? modelPrice(model);
-  return (usage.inputTokens * p.input + usage.outputTokens * p.output) / 1_000_000;
 }
 
 // ── Prompt ─────────────────────────────────────────────────────────────────
@@ -256,7 +240,7 @@ export interface AdvisorDeps {
   accountSnapshot(userId: string): Promise<string | null>;
   /** b1dz research cards for a ticker the line names, or null. Optional: tests and callers without research leave it out. */
   marketContext?(line: string): Promise<{ symbol: string; text: string } | null>;
-  generate(req: { system: string; user: string; maxTokens: number; only?: string[] }): Promise<Pick<TextResult, 'text' | 'model' | 'provider' | 'usage'>>;
+  generate(req: { system: string; user: string; maxTokens: number }): Promise<Pick<TextResult, 'text' | 'model' | 'provider' | 'usage'>>;
   now?: () => number;
 }
 
@@ -318,18 +302,16 @@ export async function askAdvisor(userId: string, input: AdvisorInput, deps: Advi
     const built = buildAdvisorPrompt({ line, data, account, market: market?.text ?? null }, cfg);
     if (!built.ok) return { status: built.status, body: { error: built.error } };
 
-    // Past the paid-fallback cap, only the c0mpute network answers.
-    const only = usage.monthPaidCostUsd >= cfg.paidMonthlyCapUsd ? ['c0mpute'] : undefined;
     let out;
     try {
-      out = await deps.generate({ system: built.prompt.system, user: built.prompt.user, maxTokens: cfg.maxTokens, only });
+      out = await deps.generate({ system: built.prompt.system, user: built.prompt.user, maxTokens: cfg.maxTokens });
     } catch (e) {
       console.error('[advisor] call failed', (e as Error).message);
       return { status: 502, body: { error: 'The advisor could not answer right now. Try again in a minute.' } };
     }
     if (!out.text.trim()) return { status: 502, body: { error: 'The advisor returned no answer. Try rephrasing, or paste less data.' } };
 
-    const costUsd = advisorCostUsd(out.provider, out.model, out.usage);
+    const costUsd = 0; // c0mpute jobs are not billed per answer here
     await deps.record({ userId, model: `${out.provider}:${out.model}`, inputTokens: out.usage.inputTokens, outputTokens: out.usage.outputTokens, costUsd });
     return {
       status: 200,
@@ -349,17 +331,18 @@ export async function askAdvisor(userId: string, input: AdvisorInput, deps: Advi
 // ── Production deps ────────────────────────────────────────────────────────
 
 let router: AiRouter | undefined;
-/** One router per process so provider parking and fallback rotation see every call. */
+/** One router per process so provider parking sees every call. */
 function ai(): AiRouter {
-  // c0mpute gets a short leash: a subscriber is waiting, and the fallback only helps if it starts soon.
+  // A subscriber is waiting: a stalled model gives way to the next c0mpute model.
   router ??= createAiProviders({
-    c0mpute: { timeoutMs: envNum('ADVISOR_C0MPUTE_TIMEOUT_MS', 90_000), stallMs: envNum('ADVISOR_C0MPUTE_STALL_MS', 45_000) },
+    paidFallback: false,
+    c0mpute: { timeoutMs: envNum('ADVISOR_C0MPUTE_TIMEOUT_MS', 180_000), stallMs: envNum('ADVISOR_C0MPUTE_STALL_MS', 45_000) },
     router: { onAttempt: (e) => { if (!e.ok) console.warn(`[advisor] ${e.provider} failed (${e.kind ?? 'error'}) in ${e.ms}ms: ${e.error ?? ''}`); } },
   });
   return router;
 }
 
-/** One call that only the c0mpute network may answer (no paid fallback). Shared with the analyst. */
+/** One call that only the c0mpute network may answer Shared with the analyst. */
 export function c0mputeOnly(req: { system: string; user: string; maxTokens: number; feature: string; timeoutMs?: number }) {
   return ai().streamText({ system: req.system, user: req.user, maxTokens: req.maxTokens, feature: req.feature, only: ['c0mpute'], ...(req.timeoutMs ? { timeoutMs: req.timeoutMs } : {}) });
 }
@@ -419,7 +402,7 @@ export function advisorDeps(admin: SupabaseClient): AdvisorDeps {
         },
       });
     },
-    generate: (req) => ai().streamText({ system: req.system, user: req.user, maxTokens: req.maxTokens, feature: 'b1dz-advisor', ...(req.only ? { only: req.only } : {}) }),
+    generate: (req) => ai().streamText({ system: req.system, user: req.user, maxTokens: req.maxTokens, feature: 'b1dz-advisor'}),
   };
 }
 

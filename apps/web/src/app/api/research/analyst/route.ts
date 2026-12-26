@@ -8,7 +8,7 @@ export const maxDuration = 120;
 /**
  * POST /api/research/analyst  { question: string, cards?: [{ id, params }] }
  *
- * The b1dz AI analyst (latest Opus) answers a market question from research
+ * The b1dz AI analyst (on c0mpute) answers a market question from research
  * cards: the ones given (at most 4, e.g. the tab open on /terminal) or ones
  * it picks for the question.
  *

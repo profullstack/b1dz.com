@@ -91,68 +91,55 @@ describe('research card metering', () => {
 });
 
 describe('AI analyst', () => {
-  const answerFetch = (async () => ({
-    ok: true,
-    status: 200,
-    text: async () => JSON.stringify({ model: 'claude-opus-5-5', content: [{ type: 'text', text: 'The curve is steepening.' }], usage: { input_tokens: 2000, output_tokens: 500 } }),
-  })) as never;
+  const c0mpute = async () => ({ text: 'The curve is steepening.', model: 'qwen3.8:9b', inputTokens: 900, outputTokens: 120 });
   const deps = { search: async () => [], runCard: async (id: string) => ({ id, title: id, source: 'FRED', text: 'rows' }) };
 
-  it('answers through c0mpute when the Anthropic key is rejected, and records no cost', async () => {
+  it('answers on c0mpute at no cost; with no c0mpute key it is 503, whatever paid key is set', async () => {
     tier = 'pro';
-    const dead = (async () => ({ ok: false, status: 401, text: async () => '{"error":{"message":"invalid x-api-key"}}' })) as never;
-    const c0mpute = async () => ({ text: 'The curve is steepening.', model: 'qwen3.8:9b', inputTokens: 900, outputTokens: 120 });
-    const r = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'curve?' }, { fetchImpl: dead, deps, c0mpute });
-    expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ answer: 'The curve is steepening.', model: 'c0mpute:qwen3.8:9b', costUsd: 0 });
-    expect(recorded.at(-1)).toMatchObject({ costUsd: 0 });
-  });
-
-  it('with no Anthropic key at all it still answers on c0mpute; with neither it is 503', async () => {
-    vi.stubEnv('ANTHROPIC_API_KEY', '');
-    const c0mpute = async () => ({ text: 'Steepening.', model: 'qwen3.8:9b', inputTokens: 900, outputTokens: 120 });
     const ok = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'curve?' }, { deps, c0mpute });
     expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ answer: 'The curve is steepening.', model: 'c0mpute:qwen3.8:9b', costUsd: 0 });
+    expect(recorded.at(-1)).toMatchObject({ costUsd: 0 });
     const none = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'curve?' }, { deps, c0mpute: null });
     expect(none.status).toBe(503);
   });
 
-  it('a free answer carries the watermark and records its real cost', async () => {
+  it('a free answer carries the watermark and records the query', async () => {
     tier = 'free';
-    const r = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'curve?' }, { fetchImpl: answerFetch, deps });
+    const r = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'curve?' }, { c0mpute, deps });
     expect(r.status).toBe(200);
     expect((r.body as { answer: string }).answer).toContain(FREE_WATERMARK);
     expect(recorded[0]).toMatchObject({ tier: 'free' });
-    expect(recorded[0].costUsd).toBeCloseTo((2000 * 4 + 500 * 20) / 1e6);
+    expect(recorded[0].costUsd).toBe(0);
   });
 
   it('the sixth free question of the day is refused before the model is called', async () => {
     tier = 'free';
     usage.todayQueries = 5;
-    const fetchImpl = vi.fn(answerFetch);
-    const r = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'again?' }, { fetchImpl: fetchImpl as never, deps });
+    const ask = vi.fn(c0mpute);
+    const r = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'again?' }, { c0mpute: ask, deps });
     expect(r.status).toBe(429);
-    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
     usage.todayQueries = 0;
   });
 
   it('Pro answers have no watermark and stop at the monthly cap', async () => {
     tier = 'pro';
-    const ok = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'curve?' }, { fetchImpl: answerFetch, deps });
+    const ok = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'curve?' }, { c0mpute, deps });
     expect((ok.body as { answer: string }).answer).toBe('The curve is steepening.');
-    usage.monthCostUsd = 7.99;
-    const capped = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'curve?' }, { fetchImpl: answerFetch, deps });
+    usage.monthCostUsd = 8.01;
+    const capped = await askAnalystFor({ kind: 'user', userId: 'u1' }, noHeaders, { question: 'curve?' }, { c0mpute, deps });
     expect(capped.status).toBe(429);
     expect((capped.body as { reason: string }).reason).toBe('pro_cap');
     usage.monthCostUsd = 0;
   });
 
   it('agents pay $0.35 a query: 402 without credit, charged with it', async () => {
-    const r = await askAnalystFor(agent, noHeaders, { question: 'curve?' }, { fetchImpl: answerFetch, deps });
+    const r = await askAnalystFor(agent, noHeaders, { question: 'curve?' }, { c0mpute, deps });
     expect(r.status).toBe(402);
     expect((r.body as { price_usd: number }).price_usd).toBe(0.35);
     await credits.grant('u1', { unit: AGENT_CENTS_UNIT, amount: 100 }, 'coinpay:t');
-    const paid = await askAnalystFor(agent, noHeaders, { question: 'curve?' }, { fetchImpl: answerFetch, deps });
+    const paid = await askAnalystFor(agent, noHeaders, { question: 'curve?' }, { c0mpute, deps });
     expect(paid.status).toBe(200);
     expect((paid.body as { answer: string }).answer).not.toContain(FREE_WATERMARK);
     expect(await credits.balance('u1', AGENT_CENTS_UNIT)).toBe(65);

@@ -96,7 +96,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
             <Price now={p.pro30} regular={p.regular.pro30} founding={founding} />
             {founding && <p className="text-xs text-zinc-500">founding member price</p>}
             <ul className="mt-4 flex-1 space-y-2 text-sm text-zinc-300">
-              <li>The AI analyst on the latest Claude Opus, no daily limit</li>
+              <li>The AI analyst on the c0mpute network, no daily limit</li>
               <li>Fair use: up to {money(cfg.proMonthlyCapUsd)} of AI cost per calendar month, then it pauses until the 1st</li>
               <li>No watermark on answers</li>
               <li>Prepaid: adds 30 days to any Pro you already have</li>

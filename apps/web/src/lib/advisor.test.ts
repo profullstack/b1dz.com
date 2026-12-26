@@ -5,7 +5,6 @@ import {
   BOARD_NOTE,
   NOT_SUBSCRIBED,
   advisorCommands,
-  advisorCostUsd,
   askAdvisor,
   buildAdvisorPrompt,
   finishAdvisorAnswer,
@@ -22,12 +21,12 @@ import {
 
 const NOW = Date.parse('2026-12-04T12:00:00Z');
 const DAY = 86_400_000;
-const cfg: AdvisorConfig = { dailyQueries: 3, paidMonthlyCapUsd: 5, maxDataChars: 1000, maxTokens: 3000 };
+const cfg: AdvisorConfig = { dailyQueries: 3, maxDataChars: 1000, maxTokens: 3000 };
 const paid: InstallRow = { status: 'active', paid_until: new Date(NOW + 10 * DAY).toISOString() };
 
 interface Fake {
   deps: AdvisorDeps;
-  calls: { system: string; user: string; only?: string[] }[];
+  calls: { system: string; user: string }[];
   recorded: { userId: string; model: string; costUsd: number }[];
   snapshots: number;
 }
@@ -118,13 +117,6 @@ describe('buildAdvisorPrompt', () => {
 });
 
 describe('cost and the closing lines', () => {
-  it('prices paid fallbacks and never c0mpute', () => {
-    const usage = { inputTokens: 1_000_000, outputTokens: 1_000_000 };
-    expect(advisorCostUsd('c0mpute', 'qwen3.8:9b', usage)).toBe(0);
-    expect(advisorCostUsd('openai', 'gpt-5-mini', usage)).toBeCloseTo(2.25);
-    expect(advisorCostUsd('anthropic', 'claude-haiku-5-5', usage)).toBeCloseTo(0.6);
-  });
-
   it('always carries the disclaimer, and the c0mpute line only for a c0mpute answer', () => {
     const viaC0mpute = finishAdvisorAnswer('Runway is 8 months.', 'c0mpute');
     expect(viaC0mpute).toContain('Analysis, not financial, tax or legal advice.');
@@ -157,7 +149,6 @@ describe('askAdvisor', () => {
     expect(out.status).toBe(200);
     expect(out.body).toMatchObject({ command: 'runway', provider: 'c0mpute', usedAccount: false, allowance: { todayQueries: 1, dailyQueries: 3, paidUntil: paid.paid_until } });
     expect((out.body as { answer: string }).answer).toContain('Analyzed on c0mpute');
-    expect(f.calls[0].only).toBeUndefined();
     expect(f.snapshots).toBe(0);
     expect(f.recorded).toEqual([{ userId: 'u1', model: 'c0mpute:qwen3.8:9b', inputTokens: 2000, outputTokens: 500, costUsd: 0 }]);
   });
@@ -183,20 +174,6 @@ describe('askAdvisor', () => {
     const out = await askAdvisor('u1', { command: '/runway' }, f.deps, cfg);
     expect(out).toMatchObject({ status: 429, body: { reason: 'daily_limit' } });
     expect(f.calls).toHaveLength(0);
-  });
-
-  it('keeps to c0mpute once the month\'s paid-fallback cost reaches the cap', async () => {
-    const f = fake({ monthPaidCostUsd: 5 });
-    await askAdvisor('u1', { command: '/runway' }, f.deps, cfg);
-    expect(f.calls[0].only).toEqual(['c0mpute']);
-  });
-
-  it('records what a paid fallback cost', async () => {
-    const f = fake({ provider: 'openai', model: 'gpt-5-mini' });
-    const out = await askAdvisor('u1', { command: '/runway' }, f.deps, cfg);
-    expect((out.body as { answer: string }).answer).not.toContain('Analyzed on c0mpute');
-    expect(f.recorded[0].model).toBe('openai:gpt-5-mini');
-    expect(f.recorded[0].costUsd).toBeCloseTo((2000 * 0.25 + 500 * 2) / 1e6);
   });
 
   it('answers 502 and records nothing when no provider answers', async () => {

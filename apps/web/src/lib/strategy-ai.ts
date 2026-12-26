@@ -3,23 +3,23 @@
  *
  * Turns a few plain-language inputs (niches, goal) plus four 1–10 knobs into a
  * valid TSP (Trading Strategy Protocol) document + a human description, by
- * prompting c0mpute first, then Claude. The model picks a template or composes
+ * prompting c0mpute, the only provider (house rule: no paid fallback). The model picks a template or composes
  * rules; we then validate + compile the result and, if it's malformed, do one
  * repair round.
  *
- * Dep-free `fetch` against the Anthropic Messages API — matches the
- * @b1dz/ai-analyzer convention rather than pulling in the SDK. The fetch + API
- * key are injected so the route supplies the operator key and tests stub it.
+ * What comes back is a draft: it is validated and compiled here, and nothing
+ * runs or trades until the user saves it in the wizard.
+ *
+ * Dep-free, with `fetch` injected so tests can stub it.
  *
  * Structured outputs (json_schema) can't constrain the TSP condition grammar —
  * it's recursive (and/or/not → condition), which json-schema strict mode
  * rejects — so we prompt for JSON, extract it, and verify with tsp.compile.
  */
-import { resolveAnthropicModel } from '@b1dz/ai-analyzer';
 import { tsp } from '@b1dz/source-strategies';
 
-/** `latest` tracks the newest Opus via /v1/models; set a concrete id to pin. */
-export const DEFAULT_AI_MODEL = process.env.STRATEGY_AI_MODEL || 'latest';
+/** Tried in order; C0MPUTE_MODELS overrides. */
+const DEFAULT_MODELS = 'eriktonon/qwen3.8-uncensored:9b,devstral:24b';
 
 export interface Knobs {
   /** 1 = conservative … 10 = extreme/aggressive */
@@ -93,78 +93,31 @@ function extractJson(text: string): unknown {
   }
 }
 
-async function callAnthropic(
-  apiKey: string,
-  model: string,
-  fetchImpl: FetchLike,
-  messages: { role: 'user' | 'assistant'; content: string }[],
-): Promise<string> {
-  const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-    },
-    // Current models always think, so the budget covers thinking + the JSON.
-    body: JSON.stringify({ model, max_tokens: 16000, system: SYSTEM_PROMPT, messages }),
-  });
-  if (!res.ok) throw new Error(`anthropic http ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  const body = JSON.parse(await res.text()) as { content?: { type: string; text?: string }[] };
-  return (body.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
-}
+type Turn = { role: 'user' | 'assistant'; content: string };
 
-async function callOpenAICompatible(
-  fb: FallbackProvider,
-  fetchImpl: FetchLike,
-  messages: { role: 'user' | 'assistant'; content: string }[],
-): Promise<string> {
-  const res = await fetchImpl(`${fb.baseUrl.replace(/\/$/, '')}/chat/completions`, {
+/** c0mpute, through Infernet's OpenAI-shaped endpoint. Peer nodes only. */
+async function callC0mpute(model: string, fetchImpl: FetchLike, messages: Turn[]): Promise<string> {
+  const res = await fetchImpl('https://infernetprotocol.com/v1/chat/completions', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${fb.apiKey}` },
-    body: JSON.stringify({
-      model: fb.model,
-      max_tokens: 8000,
-      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
-      ...fb.extraBody,
-    }),
-    ...(fb.timeoutMs ? { signal: AbortSignal.timeout(fb.timeoutMs) } : {}),
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.C0MPUTE_API_KEY}` },
+    body: JSON.stringify({ model, max_tokens: 2000, messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], p2p_only: true }),
+    signal: AbortSignal.timeout(Number(process.env.C0MPUTE_TIMEOUT_MS) || 90_000),
   });
-  if (!res.ok) throw new Error(`fallback http ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw new Error(`c0mpute http ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const body = JSON.parse(await res.text()) as { choices?: { message?: { content?: string | null } }[] };
-  return body.choices?.[0]?.message?.content ?? '';
+  return (body.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '');
 }
 
-/** A cheaper OpenAI-compatible endpoint (e.g. Cloudflare Workers AI) used when Claude is unavailable. */
-export interface FallbackProvider {
-  baseUrl: string;
-  apiKey: string;
-  model: string;
-  extraBody?: Record<string, unknown>;
-  timeoutMs?: number;
-}
+export const isStrategyAiConfigured = (): boolean =>
+  !!process.env.C0MPUTE_API_KEY && !/^(1|true|yes|on)$/i.test(process.env.C0MPUTE_DISABLED ?? '');
 
-/** c0mpute, through Infernet's OpenAI-shaped endpoint. Peer nodes only, and a job can take minutes. */
-function c0mputeProvider(env: NodeJS.ProcessEnv = process.env): FallbackProvider | undefined {
-  const apiKey = env.C0MPUTE_API_KEY;
-  if (!apiKey || /^(1|true|yes|on)$/i.test(env.C0MPUTE_DISABLED ?? '')) return undefined;
-  return {
-    baseUrl: 'https://infernetprotocol.com/v1',
-    apiKey,
-    model: 'huihui_ai/qwen3.5-abliterated:9b',
-    extraBody: { p2p_only: true },
-    timeoutMs: Number(env.C0MPUTE_TIMEOUT_MS) || 300_000,
-  };
-}
+/** Errors that mean "the network cannot answer right now", not "the model wrote a bad document". */
+export const isProviderUnavailable = (msg: string): boolean => /c0mpute http|timed? ?out|aborted|fetch failed/i.test(msg);
 
-/** Errors that mean "this key can't be used right now", not "the request was bad". */
-export const isProviderUnavailable = (msg: string): boolean =>
-  /usage limits|credit balance is too low|http (401|402|403|429|529)/i.test(msg);
-
-type Complete = (messages: { role: 'user' | 'assistant'; content: string }[]) => Promise<string>;
+type Complete = (messages: Turn[]) => Promise<string>;
 
 async function draftAndValidate(input: GenerateInput, complete: Complete): Promise<GeneratedStrategy> {
-  const messages: { role: 'user' | 'assistant'; content: string }[] = [
+  const messages: Turn[] = [
     { role: 'user', content: buildUserPrompt(input) },
   ];
 
@@ -201,38 +154,20 @@ async function draftAndValidate(input: GenerateInput, complete: Complete): Promi
 }
 
 /**
- * Generate a validated TSP strategy from wizard inputs. Tries c0mpute first,
- * and any failure there, a bad document included, moves on to Claude. If the
- * operator key is capped, out of credit or revoked, retries on `fallback`.
- * Throws if no provider is configured or none yields a valid document.
+ * Generate a validated TSP strategy from wizard inputs. Each c0mpute model gets
+ * a draft and one repair round; any failure, a bad document included, moves on
+ * to the next. Throws the last error when none yields a valid document.
  */
-export async function generateStrategy(
-  input: GenerateInput,
-  opts: { apiKey: string; model?: string; fetchImpl: FetchLike; fallback?: FallbackProvider },
-): Promise<GeneratedStrategy> {
-  const { fallback, fetchImpl } = opts;
-  const c0mpute = c0mputeProvider();
-  if (!opts.apiKey && !fallback && !c0mpute) throw new Error('AI generation is not configured (missing operator API key).');
-
-  let c0mputeError: unknown;
-  if (c0mpute) {
+export async function generateStrategy(input: GenerateInput, opts: { fetchImpl: FetchLike }): Promise<GeneratedStrategy> {
+  if (!isStrategyAiConfigured()) throw new Error('AI generation is not configured (missing C0MPUTE_API_KEY).');
+  let last: unknown = new Error('AI generation failed.');
+  for (const model of (process.env.C0MPUTE_MODELS || DEFAULT_MODELS).split(',').map((m) => m.trim()).filter(Boolean)) {
     try {
-      return await draftAndValidate(input, (m) => callOpenAICompatible(c0mpute, fetchImpl, m));
+      return await draftAndValidate(input, (m) => callC0mpute(model, opts.fetchImpl, m));
     } catch (e) {
-      c0mputeError = e;
-      console.warn(`[strategy-ai] c0mpute failed, falling back: ${(e as Error).message}`);
+      last = e;
+      console.warn(`[strategy-ai] ${model} failed: ${(e as Error).message}`);
     }
   }
-  if (!opts.apiKey && !fallback) throw c0mputeError;
-
-  const viaFallback = () => draftAndValidate(input, (m) => callOpenAICompatible(fallback!, fetchImpl, m));
-  if (!opts.apiKey) return viaFallback();
-
-  try {
-    const model = await resolveAnthropicModel(opts.apiKey, opts.model ?? DEFAULT_AI_MODEL, fetchImpl);
-    return await draftAndValidate(input, (m) => callAnthropic(opts.apiKey, model, fetchImpl, m));
-  } catch (e) {
-    if (fallback && isProviderUnavailable((e as Error).message)) return viaFallback();
-    throw e;
-  }
+  throw last;
 }

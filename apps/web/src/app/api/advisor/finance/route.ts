@@ -17,8 +17,7 @@ const NO_STORE = { 'cache-control': 'no-store' };
  *
  * POST /api/advisor/finance  { command: string, data?: string, includeAccount?: boolean }
  *   Runs one command (/analyze, /cashflow, /runway, /pnl, /spend, /forecast;
- *   a line with no slash command is /analyze) on c0mpute, with OpenAI and
- *   Claude as fallbacks. `data` is pasted figures or CSV; `includeAccount`
+ *   a line with no slash command is /analyze) on c0mpute. `data` is pasted figures or CSV; `includeAccount`
  *   adds the caller's b1dz trading P&L, balances and recent trades.
  *   Auth: a session, a Supabase bearer (CLI), or a b1dz_agent_ token; an
  *   agent uses its owner's subscription.

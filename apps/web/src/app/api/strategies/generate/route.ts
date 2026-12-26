@@ -2,11 +2,8 @@
  * POST /api/strategies/generate
  *
  * AI-drafts a TSP strategy for the builder wizard from a few inputs (niches,
- * goal) + four 1–10 knobs. Auth-gated and rate-limited per user — it spends the
- * OPERATOR's Anthropic key, so we guard against the shared-key quota/abuse trap.
- * When that key is capped or revoked it falls back to a cheaper OpenAI-compatible
- * endpoint (AI_FALLBACK_URL / AI_FALLBACK_API_KEY / AI_FALLBACK_MODEL, e.g.
- * Cloudflare Workers AI).
+ * goal) + four 1–10 knobs. Auth-gated and rate-limited per user — it runs
+ * on c0mpute with the operator's key, so we guard against the shared-key abuse trap.
  *
  * Body: { niches?: string, goal?: string, knobs: { risk, horizon, frequency, assetFocus } }
  * Returns: { definition: <TSP doc>, description: string }
@@ -16,12 +13,12 @@ import { authenticate, unauthorized } from '@/lib/api-auth';
 import {
   generateStrategy,
   isProviderUnavailable,
-  type FallbackProvider,
+  isStrategyAiConfigured,
   type FetchLike,
   type GenerateInput,
 } from '@/lib/strategy-ai';
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 // Crude in-memory per-user limiter. Good enough for a single instance; swap for
 // a shared store if this runs multi-replica.
@@ -41,15 +38,6 @@ function rateLimited(userId: string): boolean {
   return false;
 }
 
-const DEFAULT_FALLBACK_MODEL = '@cf/openai/gpt-oss-120b';
-
-function fallbackProvider(): FallbackProvider | undefined {
-  const baseUrl = process.env.AI_FALLBACK_URL;
-  const apiKey = process.env.AI_FALLBACK_API_KEY;
-  if (!baseUrl || !apiKey) return undefined;
-  return { baseUrl, apiKey, model: process.env.AI_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL };
-}
-
 interface GenerateBody {
   niches?: string;
   goal?: string;
@@ -60,9 +48,7 @@ export async function POST(req: NextRequest) {
   const auth = await authenticate(req);
   if (!auth) return unauthorized();
 
-  const apiKey = process.env.ANTHROPIC_API_KEY ?? '';
-  const fallback = fallbackProvider();
-  if (!apiKey && !fallback) {
+  if (!isStrategyAiConfigured()) {
     return Response.json({ error: 'AI generation is not configured on this server.' }, { status: 503 });
   }
 
@@ -85,17 +71,15 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = await generateStrategy(input, {
-      apiKey,
-      fallback,
       fetchImpl: globalThis.fetch as unknown as FetchLike,
     });
     return Response.json(result);
   } catch (e) {
     const msg = (e as Error).message;
-    // The operator key is shared and capped: say so plainly instead of dumping provider JSON.
+    // Say so plainly instead of dumping provider JSON.
     if (isProviderUnavailable(msg)) {
       return Response.json(
-        { error: 'AI generation is over its spend limit right now. Try again later, or build the strategy by hand.' },
+        { error: 'The c0mpute network could not answer right now. Try again later, or build the strategy by hand.' },
         { status: 503 },
       );
     }
