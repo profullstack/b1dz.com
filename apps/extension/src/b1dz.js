@@ -11,10 +11,10 @@
 // sub-account: read-only unless a trading budget is chosen on that screen.
 // b1dz has no CLI device login, so there is no code sign-in here.
 //
-// Every read and action is a tool call on https://b1dz.com/api/agent/mcp.
+// Every read and action is a tool call on https://b1dz.com/mcp.
 
 export const SITE = "https://b1dz.com";
-export const MCP_URL = `${SITE}/api/agent/mcp`;
+export const MCP_URL = `${SITE}/mcp`;
 export const SCOPE = "mcp";
 /** Refresh this long before the access token runs out. */
 export const REFRESH_EARLY_MS = 60_000;

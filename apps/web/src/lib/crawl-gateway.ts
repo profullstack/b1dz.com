@@ -26,7 +26,7 @@ export const gateway = createGateway({
   // crawler. Leaving /api metered cut a signed-in person off after 20 calls an
   // hour when their browser string looked stale; one /terminal dashboard is up
   // to 14 card calls.
-  appPaths: ["/api"],
+  appPaths: ["/api", "/mcp"],
 });
 
 /** Resolves to a Response for a refused crawler, or undefined to carry on. */

@@ -4,7 +4,7 @@ import { type AgentBudgetWindow, type AgentScope, type AgentTokenRow } from '@b1
 import type { AuthedAgent } from './api-auth';
 
 /**
- * OAuth 2.1 authorization server for the MCP resource at /api/agent/mcp, per
+ * OAuth 2.1 authorization server for the MCP resource at /mcp, per
  * the MCP authorization spec: protected-resource metadata (RFC 9728),
  * authorization server metadata (RFC 8414), dynamic client registration
  * (RFC 7591), the authorization code grant with PKCE S256 only (RFC 9207 `iss`
@@ -40,13 +40,22 @@ export function siteOrigin(): string {
   return (env('SITE_URL') || env('NEXT_PUBLIC_SITE_URL') || 'https://b1dz.com').replace(/\/+$/, '');
 }
 
-export const MCP_PATH = '/api/agent/mcp';
-export const resourceUrl = (origin = siteOrigin()) => `${origin}${MCP_PATH}`;
-export const resourceMetadataUrl = (origin = siteOrigin()) => `${origin}/.well-known/oauth-protected-resource`;
+export const MCP_PATH = '/mcp';
+/** The address before 2026-12-30. It still answers, as its own resource, for connectors added there. */
+export const LEGACY_MCP_PATH = '/api/agent/mcp';
+type McpPath = typeof MCP_PATH | typeof LEGACY_MCP_PATH;
 
-export function protectedResourceMetadata(origin = siteOrigin()) {
+/** The address a request came in on: a client compares it with `resource`. */
+export const mcpPathOf = (req: Request): McpPath =>
+  new URL(req.url).pathname.startsWith(LEGACY_MCP_PATH) ? LEGACY_MCP_PATH : MCP_PATH;
+
+export const resourceUrl = (origin = siteOrigin(), path: McpPath = MCP_PATH) => `${origin}${path}`;
+export const resourceMetadataUrl = (origin = siteOrigin(), path: McpPath = MCP_PATH) =>
+  `${origin}/.well-known/oauth-protected-resource${path}`;
+
+export function protectedResourceMetadata(origin = siteOrigin(), path: McpPath = MCP_PATH) {
   return {
-    resource: resourceUrl(origin),
+    resource: resourceUrl(origin, path),
     authorization_servers: [origin],
     bearer_methods_supported: ['header'],
     scopes_supported: [SCOPE],
@@ -283,8 +292,8 @@ export function errorRedirect(redirectUri: string, error: string, description: s
 function resourceMatches(value: string): boolean {
   try {
     const u = new URL(value);
-    const r = new URL(resourceUrl());
-    return u.origin === r.origin && u.pathname.replace(/\/+$/, '') === r.pathname;
+    const path = u.pathname.replace(/\/+$/, '');
+    return u.origin === new URL(resourceUrl()).origin && (path === MCP_PATH || path === LEGACY_MCP_PATH);
   } catch {
     return false;
   }

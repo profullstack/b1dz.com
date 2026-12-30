@@ -10,7 +10,7 @@ import { createServerClient } from '@supabase/ssr';
 // API routes self-authenticate via Bearer header or cookie, so the proxy
 // doesn't gate them. /login + /signup are always public.
 const PUBLIC_PATHS = [
-  '/login', '/signup', '/forgot-password', '/reset-password', '/auth', '/api',
+  '/login', '/signup', '/forgot-password', '/reset-password', '/auth', '/api', '/mcp',
   '/manifest.webmanifest', '/sw.js',
   // Crawler / AEO well-known files — must never redirect to /login.
   '/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/skill.md', '/.well-known',

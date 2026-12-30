@@ -2,7 +2,7 @@
  * Read-only account views for agents and the b1dz overlord browser extension:
  * P&L (realized by period, unrealized), the trading workers and their state,
  * balances per venue, recent trades and alerts. Served as MCP tools on
- * /api/agent/mcp (pnl_summary, trading_status, venue_balances, recent_trades,
+ * /mcp (pnl_summary, trading_status, venue_balances, recent_trades,
  * recent_alerts). Nothing here writes, trades or unlocks anything.
  *
  * Data comes from the same place the dashboard reads: the daemon's runtime

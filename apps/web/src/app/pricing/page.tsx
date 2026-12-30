@@ -130,7 +130,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
         <section className="mt-4 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
           <h2 className="text-lg font-semibold">Agents and the API</h2>
           <p className="mt-2 text-sm text-zinc-300">
-            Agents using the HTTP API (<code className="text-zinc-400">/api/research</code>) or the MCP server (<code className="text-zinc-400">/api/agent/mcp</code>) pay per call in USDC:
+            Agents using the HTTP API (<code className="text-zinc-400">/api/research</code>) or the MCP server (<code className="text-zinc-400">/mcp</code>) pay per call in USDC:
           </p>
           <ul className="mt-3 space-y-1 text-sm text-zinc-300">
             <li><span className="font-mono">{money(cfg.cardPriceUsd)}</span> per metered research card: derived analytics (risk statistics, dealer gamma, correlations, bond pricing...) and FRED and EIA data</li>
