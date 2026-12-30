@@ -29,7 +29,7 @@ cards:
 | Web | `https://b1dz.com/terminal` | `apps/web/src/app/terminal/`: the same dashboards in the browser, keyboard driven, installable with the PWA. Public to browse; live data needs a signed-in user. Links are shareable (`/terminal?d=company&symbol=NVDA`) |
 | CLI | `b1dz research card <id> [name=value ...] [--json\|--csv]` | text, JSON or CSV for scripts |
 | HTTP API | `GET /api/research`, `/api/research/card/<id>`, `/api/research/search` | catalog is public; cards need a session or a `b1dz_agent_` token |
-| MCP | `research_catalog`, `research_search`, `research_card`, `watchlist_get`, `watchlist_edit`, `broker_account`, `place_stock_order`, `cancel_stock_order` on `/api/agent/mcp` | research tools are read-only; the watchlist tools never trade; stock orders need the `trade:equity` scope and budget |
+| MCP | `research_catalog`, `research_search`, `research_card`, `watchlist_get`, `watchlist_edit`, `broker_account`, `place_stock_order`, `cancel_stock_order` on `/mcp` | research tools are read-only; the watchlist tools never trade; stock orders need the `trade:equity` scope and budget |
 
 ## Watchlist and trading
 

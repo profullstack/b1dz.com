@@ -22,7 +22,7 @@ const ALL_SCOPES = ['read', 'trade:crypto', 'trade:equity'] as const;
  * Agents (the "Coinbase for Agents" sub-accounts). Create scoped tokens that an
  * external AI (Claude, ChatGPT, an MCP client) presents to trade on your
  * behalf, each hard-capped by its own spend budget. The MCP endpoint is
- * `/api/agent/mcp`; the REST surface is under `/api/agent/*`.
+ * `/mcp`; the REST surface is under `/api/agent/*`.
  */
 export function AgentsSection() {
   const [tokens, setTokens] = useState<TokenRecord[]>([]);
@@ -80,7 +80,7 @@ export function AgentsSection() {
     <div className="space-y-4">
       <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
         Agent tokens let an external AI place crypto trades within a fixed spend budget — a sub-account limit. Connect an MCP
-        client to <span className="font-mono text-amber-300">/api/agent/mcp</span> with the token as a Bearer credential. A
+        client to <span className="font-mono text-amber-300">/mcp</span> with the token as a Bearer credential. A
         token is shown <span className="text-amber-300">once</span> at creation; store it securely. Revoke anytime.
       </p>
 

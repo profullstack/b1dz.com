@@ -35,7 +35,7 @@ async function importRoute() {
 }
 
 function rpc(method: string, params?: unknown, id: unknown = 1, withAuth = true) {
-  return new Request('http://test.local/api/agent/mcp', {
+  return new Request('http://test.local/mcp', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -55,7 +55,7 @@ describe('MCP route (e2e)', () => {
     const { POST } = await importRoute();
     const res = await POST(rpc('initialize', {}, 1, false) as never);
     expect(res.status).toBe(401);
-    expect(res.headers.get('www-authenticate')).toContain('resource_metadata="https://b1dz.com/.well-known/oauth-protected-resource"');
+    expect(res.headers.get('www-authenticate')).toContain('resource_metadata="https://b1dz.com/.well-known/oauth-protected-resource/mcp"');
     expect(authenticateAgentMock).not.toHaveBeenCalled();
   });
 
@@ -70,7 +70,7 @@ describe('MCP route (e2e)', () => {
 
   it('rejects a bad JSON-RPC envelope with 400', async () => {
     const { POST } = await importRoute();
-    const bad = new Request('http://test.local/api/agent/mcp', {
+    const bad = new Request('http://test.local/mcp', {
       method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer b1dz_agent_test' }, body: JSON.stringify({ foo: 'bar' }),
     });
     const res = await POST(bad as never);

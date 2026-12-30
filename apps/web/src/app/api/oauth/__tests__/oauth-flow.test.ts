@@ -80,7 +80,7 @@ vi.mock('@/lib/agent-trade', () => ({
 
 process.env.SITE_URL = 'https://b1dz.com';
 const ORIGIN = 'https://b1dz.com';
-const MCP_URL = `${ORIGIN}/api/agent/mcp`;
+const MCP_URL = `${ORIGIN}/mcp`;
 
 const { POST: register } = await import('../register/route');
 const { POST: token } = await import('../token/route');
@@ -185,7 +185,7 @@ describe('MCP route auth', () => {
   it('answers any request without a credential with 401 + resource_metadata, initialize included', async () => {
     for (const res of [await mcp(rpc({ jsonrpc: '2.0', id: 1, method: 'initialize' })), await mcpGet(new NextRequest(MCP_URL))]) {
       expect(res.status).toBe(401);
-      expect(res.headers.get('www-authenticate')).toContain(`Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource"`);
+      expect(res.headers.get('www-authenticate')).toContain(`Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/mcp"`);
     }
   });
   it('answers a bad credential with 401 invalid_token', async () => {
@@ -318,5 +318,23 @@ describe('PKCE flow', () => {
     expect(dump).not.toContain(t.access_token);
     expect(dump).not.toContain(t.refresh_token);
     expect(oauth.hashToken(t.access_token)).toHaveLength(64);
+  });
+});
+
+describe('the old address, /api/agent/mcp', () => {
+  it('still answers and names itself as the resource', async () => {
+    const { POST } = await import('@/app/api/agent/mcp/route');
+    const { GET } = await import('@/app/.well-known/oauth-protected-resource/api/agent/mcp/route');
+    const { siteOrigin } = await import('@/lib/mcp-oauth');
+    const url = `${siteOrigin()}/api/agent/mcp`;
+    const res = await POST(
+      new Request(url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }) }) as never
+    );
+    expect(res.status).toBe(401);
+    expect(res.headers.get('www-authenticate')).toContain(
+      `${siteOrigin()}/.well-known/oauth-protected-resource/api/agent/mcp"`
+    );
+    const meta = (await GET().json()) as { resource: string };
+    expect(meta.resource).toBe(url);
   });
 });

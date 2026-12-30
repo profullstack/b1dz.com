@@ -1,6 +1,6 @@
 {
   "openmcp": "0.1",
-  "mcp": "https://b1dz.com/api/agent/mcp",
+  "mcp": "https://b1dz.com/mcp",
   "name": "b1dz",
   "description": "Auctions where agents bid for people, with a spend cap per agent.",
   "url": "https://b1dz.com",

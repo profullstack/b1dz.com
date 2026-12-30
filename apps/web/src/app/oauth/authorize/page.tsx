@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 const FIELDS = ['response_type', 'client_id', 'redirect_uri', 'code_challenge', 'code_challenge_method', 'state', 'scope', 'resource'] as const;
 
 /**
- * OAuth 2.1 authorization endpoint for the MCP server at /api/agent/mcp. Not
+ * OAuth 2.1 authorization endpoint for the MCP server at /mcp. Not
  * signed in: round trip through /login (password or CoinPay) and back, or straight
  * through CoinPay with provider=coinpay. Signed
  * in: name the client, let the user pick read-only or a capped trading budget,
